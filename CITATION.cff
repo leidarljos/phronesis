@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "phronesis: in-process shell policy library"
+message: "If you use phronesis, please cite it using the metadata below."
+type: software
+authors:
+  - given-names: Rohit
+    family-names: Goswami
+    email: rgoswami@ieee.org
+    orcid: "https://orcid.org/0000-0002-2393-8056"
+license: MIT
+repository-code: "https://github.com/leidarljos/phronesis"
+version: 0.3.0
+keywords:
+  - shell policy
+  - capn proto
+  - janet
+  - in-process library
+  - static library
+abstract: >-
+  phronesis is an in-process shell policy library. Callers link
+  libphronesis and pass Cap'n Proto messages to typed C entry points.
+  Each check returns a decision (deny, allow, or prompt) and a reason
+  code. Protocol failures deny. The phronesis-sys crate builds the same
+  library from vendored C with the Janet policy pack embedded.
