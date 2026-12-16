@@ -148,6 +148,53 @@ fn cache_base() -> PathBuf {
         .join("phronesis-sys")
 }
 
+fn unique_tmp_path(dest: &Path) -> io::Result<PathBuf> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    let name = dest
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?
+        .to_string_lossy();
+    let tmp_name = format!(".{name}.tmp.{}.{n}", std::process::id());
+    Ok(dest.with_file_name(tmp_name))
+}
+
+fn write_tmp_and_rename(tmp: &Path, dest: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(tmp, dest)
+}
+
+fn write_atomic_synced(dest: &Path, bytes: &[u8]) -> io::Result<()> {
+    let tmp = unique_tmp_path(dest)?;
+    let result = write_tmp_and_rename(&tmp, dest, bytes);
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        let dir_file = std::fs::File::open(dir)?;
+        match dir_file.sync_all() {
+            Ok(()) => Ok(()),
+            Err(e) if e.raw_os_error() == Some(libc::EINVAL) => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
+
 /// Write the embedded pack under `base` as `<hash>/share/phronesis/policy`,
 /// the layout phronesis trusts, and return the prefix `<base>/<hash>`. A
 /// prefix already holding the pack is left as it is.
@@ -162,7 +209,8 @@ pub fn install_pack_in(base: &Path) -> io::Result<PathBuf> {
     if done.is_file() {
         return Ok(prefix);
     }
-    std::fs::create_dir_all(policy.join("lib"))?;
+    let lib_dir = policy.join("lib");
+    std::fs::create_dir_all(&lib_dir)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -170,11 +218,22 @@ pub fn install_pack_in(base: &Path) -> io::Result<PathBuf> {
     }
     for (name, bytes) in PACK {
         let path = policy.join(name);
-        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-        std::fs::write(&tmp, bytes)?;
-        std::fs::rename(&tmp, &path)?;
+        let extra_parent = path.parent().filter(|p| *p != policy && *p != lib_dir);
+        if let Some(parent) = extra_parent {
+            std::fs::create_dir_all(parent)?;
+        }
+        write_atomic_synced(&path, bytes)?;
+        if let Some(parent) = extra_parent {
+            sync_dir(parent)?;
+        }
     }
-    std::fs::write(&done, b"")?;
+    sync_dir(&lib_dir)?;
+    sync_dir(&policy)?;
+    sync_dir(&prefix.join("share/phronesis"))?;
+    sync_dir(&prefix.join("share"))?;
+    sync_dir(&prefix)?;
+    write_atomic_synced(&done, b"")?;
+    sync_dir(&prefix)?;
     Ok(prefix)
 }
 
@@ -218,8 +277,16 @@ pub struct Supervisor {
 unsafe impl Send for Supervisor {}
 
 fn c_path(p: &Path) -> io::Result<CString> {
-    CString::new(p.to_string_lossy().as_bytes())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path holds a NUL"))
+    #[cfg(unix)]
+    let bytes = {
+        use std::os::unix::ffi::OsStrExt;
+        p.as_os_str().as_bytes()
+    };
+    #[cfg(not(unix))]
+    let lossy = p.to_string_lossy();
+    #[cfg(not(unix))]
+    let bytes = lossy.as_bytes();
+    CString::new(bytes).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path holds a NUL"))
 }
 
 impl Supervisor {
@@ -255,7 +322,8 @@ impl Supervisor {
         let mode_c = CString::new(mode)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "mode holds a NUL"))?;
         let ws = c_path(workspace)?;
-        let mut tries = 0u32;
+        let stagger = (u64::from(std::process::id()) % 32) * 50;
+        let mut tries = 0u64;
         loop {
             // SAFETY: the seat is open and every string is NUL-terminated.
             let rc = unsafe {
@@ -270,10 +338,9 @@ impl Supervisor {
             match rc {
                 0 | -2 => return Ok(()),
                 -4 if tries < 20 => {
+                    let pause = 200 + stagger + tries * 100;
+                    std::thread::sleep(std::time::Duration::from_micros(pause));
                     tries += 1;
-                    std::thread::sleep(std::time::Duration::from_micros(
-                        200 + u64::from(tries) * 100,
-                    ));
                 }
                 other => {
                     return Err(io::Error::other(format!(
@@ -290,16 +357,23 @@ impl Supervisor {
     ///
     /// The library gave no decision.
     pub fn check_shell(&mut self, cwd: &Path, argv: &[String]) -> io::Result<Verdict> {
+        let argc = libc::c_int::try_from(argv.len())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "too many words"))?;
         let cwd_c = c_path(cwd)?;
-        let words: Vec<CString> = argv
-            .iter()
-            .map(|a| CString::new(a.as_str()).unwrap_or_default())
-            .collect();
-        let ptrs: Vec<*const libc::c_char> = words.iter().map(|c| c.as_ptr()).collect();
+        let mut words: Vec<Option<CString>> = Vec::with_capacity(argv.len());
+        for a in argv {
+            words.push(if a.is_empty() {
+                None
+            } else {
+                CString::new(a.as_str()).ok()
+            });
+        }
+        let mut ptrs: Vec<*const libc::c_char> = Vec::with_capacity(argv.len());
+        for word in &words {
+            ptrs.push(word.as_deref().unwrap_or(c"").as_ptr());
+        }
         let mut out: *mut u8 = std::ptr::null_mut();
         let mut out_len: usize = 0;
-        let argc = libc::c_int::try_from(ptrs.len())
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "too many words"))?;
         // SAFETY: the seat is open; `ptrs` holds `argc` valid C strings; `out`
         // and `out_len` are valid for writes.
         let rc = unsafe {
@@ -340,9 +414,12 @@ impl Supervisor {
             return Err(io::Error::other("phronesis decision did not parse"));
         }
         // SAFETY: the shim NUL-terminates `reason` within its length.
-        let text = unsafe { CStr::from_ptr(reason.as_ptr()) }
-            .to_string_lossy()
-            .into_owned();
+        let c_reason = unsafe { CStr::from_ptr(reason.as_ptr()) };
+        let text = if c_reason.is_empty() {
+            String::new()
+        } else {
+            c_reason.to_string_lossy().into_owned()
+        };
         Ok(Verdict {
             decision: match decision {
                 1 => Decision::Allow,

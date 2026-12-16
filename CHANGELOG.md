@@ -2,6 +2,14 @@
 
 <!-- towncrier release notes start -->
 
+## 0.3.1 (2026-12-16)
+
+### Fixes
+
+- Harden `install_pack_in` with temp-file writes, `sync_all`, atomic renames, and parent-directory fsync before publishing `.complete`.
+- Add PID-staggered exponential backoff in `bind` and pre-size FFI argument vectors in `check_shell`.
+
+
 ## 0.3.0 (2026-12-16)
 
 ### Features
