@@ -48,13 +48,13 @@ extern "C" {
  */
 
 /** Semantic version string (major.minor.patch). */
-#define PHRONESIS_VERSION "0.2.9"
+#define PHRONESIS_VERSION "0.3.0"
 /** Major package version component. */
 #define PHRONESIS_VERSION_MAJOR 0
 /** Minor package version component. */
-#define PHRONESIS_VERSION_MINOR 2
+#define PHRONESIS_VERSION_MINOR 3
 /** Patch package version component. */
-#define PHRONESIS_VERSION_PATCH 9
+#define PHRONESIS_VERSION_PATCH 0
 
 /**
  * Link-compatible API generation.

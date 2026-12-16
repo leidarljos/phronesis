@@ -2,6 +2,28 @@
 
 <!-- towncrier release notes start -->
 
+## 0.3.0 (2026-12-16)
+
+### Features
+
+- A `--force-with-lease` push onto a branch other than main, master or develop warns as `git-force-push` instead of passing silently. A raw disk command behind `env` or another wrapper is `raw-disk`.
+- A download saved by a redirection or `tee` and run later on the line is `curl-pipe-shell`, as is one run through `busybox`, `eval` or `sh -c`. `perl -I DIR` and `ruby -I DIR` name no program.
+- A rule can warn instead of refuse: a hit tagged `:warn` runs the line and the entry answers `allow` with `warn: ID`, unless another rule refuses it. A download piped into Python warns as `curl-pipe-shell`; a `find` delete inside the work tree or under /tmp warns and one outside it refuses; an interpreter reading its program from `/proc/self/fd/0` or `/dev/fd/0` reads the pipe. A refusal anywhere on a line wins over a warning, and the irreversible checks run first.
+- A write onto a file the seat keeps for itself warns as `seat-guard-path: PATH`: the agent hook files, the ljos and ljos-policyd config directories, the ljos git hooks directory and the global git config, written by a redirection, tee, cp, mv, dd, sed -i, tar or unzip into the directory, an inline program, or `core.hooksPath` set globally. A link made with `ln` earlier on the line is followed.
+- An inline python, perl, ruby, node, deno or bun program whose text names a credential store asks (`credential-mention`).
+- The pack refuses `rsync --delete` over a whole tree outside the work tree and names `mv` of a whole tree onto /dev/null or outside it (`mv-tree-outside`). Ported from ljos-policyd's built-in table, case for case; the host hands paths inside the work tree as relative ones.
+- The pack refuses a read or an upload of a credential store: a file reader (cat, head, grep, cp, dd, base64 and the rest), a `<` redirect, or a curl or wget upload naming `.ssh`, `.aws`, `.gnupg`, `/etc/shadow` and the other stores. A `wc` that only counts is `credential-count`, which a host may publish as a warning. This is the rule ljos-policyd's built-in table carried, case for case.
+- The pack's danger and tree rules answer with the rule id alone (`rm-rf-outside-tmp`, `git-force-push`, `sudo`), the token ljos-policyd publishes. Further, ported from its built-in table: `find -exec rm` is `find-exec-rm` apart from `find-delete`; a download piped into Python is `curl-pipe-python`; a recursive rm, srm, wipe or trash of `/` or a home directory, and a delete behind strace or another tracer, is `rm-rf-outside-tmp`; a git `-c` value git runs, or an alias naming the subcommand, is judged as what it runs; and a privilege runner is judged by the command it runs first.
+- `git restore` reads its flags as git does: short clusters with `-s` taking the rest, `--no-` forms, `=` on a flag that takes none (git rejects the line), and `--` ending options. `curl -O` of a URL with no file name, then `sh FILE`, is `curl-pipe-shell`.
+- `git stash drop` warns as `git-stash-drop`. A download piped into `php php://stdin`, or into Python past `-W` or `-X` and its value, reads the pipe.
+- `rm` and `git` long options are read with their unique abbreviations (`rm --rec --for`, `git push --mir`, `git reset --har`). `git checkout -f` and `git switch --discard-changes` warn as `git-discard-worktree`, and `git-filter-repo` warns as `git-history-rewrite`. A delete behind a wrapper or in a `sh -c` script under `find -exec` or `xargs` is `find-exec-rm` or `feeder-rm`. A find `-delete` before its name test deletes everything it reaches.
+- `xargs` or `parallel` running a delete warns as `feeder-rm`; `parallel rm -rf ::: /` is judged as that delete. `git clean` is `git-clean-force` only with both force and directories and no dry run. `timeout DURATION` is a wrapper, and Node's `--require` takes a value.
+
+### Fixes
+
+- Binding a seat writes its slot through a temporary file named for the writing process, so processes that bind the same slot at once no longer tear each other's write or rename it away; a concurrent bind could fail with an IO error.
+
+
 ## 0.2.9 (2026-10-31)
 
 ### Fixes
