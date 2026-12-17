@@ -68,6 +68,7 @@ sed -i.bak -E 's/lib[a-z]+_policyd/libljos_policyd/g' "$v/capnp-janet/include/ca
 rm -f "$v/capnp-janet/include/capnp-janet/capnp_janet.h.bak"
 cp "$wraps/capnp-janet/LICENSE" "$v/capnp-janet/LICENSE"
 bash "$repo/scripts/gen-capnp-c.sh" "$repo/schema" "$v/capnp" "$capnpc_c"
+rm -f "$v/capnp/policy.capnp" "$v/capnp/util.capnp"
 cp "$repo/schema/SCHEMA_PIN" "$v/capnp/SCHEMA_PIN"
 cp "$repo/policy/shell.janet" "$repo/policy/seat.janet" "$here/policy/"
 cp "$repo"/policy/lib/*.janet "$here/policy/lib/"

@@ -2,6 +2,13 @@
 
 <!-- towncrier release notes start -->
 
+## 0.3.2 (2026-12-17)
+
+### Fixes
+
+- Remove duplicate scratch `.capnp` copies from `crates/phronesis-sys/vendor/capnp/` (keeping `schema/policy.capnp` and `schema/util.capnp` as the single schema source of truth alongside the vendored generated C/H files) and clean them in `crates/phronesis-sys/scripts/vendor-refresh.sh`.
+
+
 ## 0.3.1 (2026-12-16)
 
 ### Fixes
