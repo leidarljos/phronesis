@@ -9,6 +9,9 @@
 - Pass the bound agent ID `(hi, lo)` through `ljos_phronesis_check_shell` instead of hardcoding agent `...0001`, and reject zero or non-hex agent IDs before binding.
 - Reject argv words containing NUL bytes as `InvalidInput` and fail closed on `capn_text` overflow or `capn_set_text` errors.
 - Emit static archive link flags in dependency order (`phronesis`, `capnp_janet`, `janet_amalg`, `capnp_c`) in `phronesis-sys/build.rs` for single-pass linkers.
+- Scope `git push` flags to the `push` subcommand, honor `--dry-run`/`--no-dry-run` and valued options, and only split `=` on long git push options so `-o=opt` does not consume the next word.
+- Align `shell-read` credential patterns, `ljos` config segment checks, `.curlrc`, and `curl` `--json`/`--data-ascii` handling with `ljos-policyd`, track redirection state and GNU long options, keep operands after bare `>`, track `gawk --load` as a file read, and preserve lone `yq` files before redirections.
+- Serialize `PHRONESIS_*` env mutations in `phronesis-sys` tests.
 
 
 ## 0.3.2 (2026-12-17)
