@@ -630,8 +630,9 @@ mod tests {
             .unwrap_err();
         assert_eq!(zero.kind(), io::ErrorKind::InvalidInput);
 
-        let mut sup = seat(dir.path(), Entry::Shell);
-        let nul = sup
+        bare.bind("00000000000000000000000000000001", "seat", dir.path())
+            .unwrap();
+        let nul = bare
             .check_shell(dir.path(), &["ls".into(), "a\0b".into()])
             .unwrap_err();
         assert_eq!(nul.kind(), io::ErrorKind::InvalidInput);
