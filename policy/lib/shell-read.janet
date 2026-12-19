@@ -182,10 +182,6 @@
           (++ i)))
       (cond bad :other n [:bytes n] :other))))
 
-(defn- rd-bare-redirection? [w]
-  (and (rd-redirection? w)
-       (= "" (string/triml (rd-redirection-body w) "<>&|"))))
-
 (defn- rd-expand-long [name options]
   (if (or (empty? options) (not (rd-pre? "--" name)) (= name "--"))
     name
@@ -250,8 +246,8 @@
    :long-value ["--file" "--exec" "--source" "--assign"
                 "--field-separator" "--include" "--load"]
    :long-pair []
-   :short-file "fEi"
-   :long-file ["--file" "--exec" "--include"]
+   :short-file "fEil"
+   :long-file ["--file" "--exec" "--include" "--load"]
    :short-pattern "efE"
    :long-pattern ["--source" "--file" "--exec"]})
 
@@ -285,7 +281,6 @@
     (def operands @[])
     (var given false)
     (var opts true)
-    (var skip-redir false)
     (var i 0)
     (defn take-next []
       (def v (get args i))
@@ -294,57 +289,56 @@
     (while (< i (length args))
       (def w (in args i))
       (++ i)
-      (cond
-        skip-redir
-        (set skip-redir false)
-        (rd-redirection? w)
-        (set skip-redir (rd-bare-redirection? w))
-        (let [bare (rd-unquote w)]
-          (cond
-            (or (not opts) (= bare "-") (not (rd-pre? "-" bare)))
-            (array/push operands w)
-            (= bare "--")
-            (set opts false)
-            (rd-pre? "--" bare)
-            (let [eq (string/find "=" bare)
-                  raw-name (if eq (string/slice bare 0 eq) bare)
-                  name (rd-expand-long raw-name (syntax :long-options))
-                  attached (when eq (string/slice bare (+ eq 1)))]
-              (when (rd-member? (syntax :long-pattern) name) (set given true))
-              (def value
-                (cond
-                  (rd-member? (syntax :long-pair) name)
-                  (do (++ i) (take-next))
-                  (rd-member? (syntax :long-value) name)
-                  (if (not (nil? attached)) attached (take-next))
-                  nil))
-              (when (and value (rd-member? (syntax :long-file) name))
-                (array/push reads value)))
-            (do
-              (var k 1)
-              (var done false)
-              (while (and (not done) (< k (length bare)))
-                (def ch (string/slice bare k (+ k 1)))
-                (cond
-                  (rd-contains? (syntax :short-tail) ch)
-                  (set done true)
-                  (rd-contains? (syntax :short-value) ch)
-                  (do
-                    (when (rd-contains? (syntax :short-pattern) ch) (set given true))
-                    (def rest (string/slice bare (+ k 1)))
-                    (def value (if (= rest "") (take-next) rest))
-                    (when (and value (rd-contains? (syntax :short-file) ch))
-                      (array/push reads value))
-                    (set done true))
-                  nil)
-                (++ k)))))))
+      (let [bare (rd-unquote w)]
+        (cond
+          (or (not opts) (= bare "-") (not (rd-pre? "-" bare)))
+          (array/push operands w)
+          (= bare "--")
+          (set opts false)
+          (rd-pre? "--" bare)
+          (let [eq (string/find "=" bare)
+                raw-name (if eq (string/slice bare 0 eq) bare)
+                name (rd-expand-long raw-name (syntax :long-options))
+                attached (when eq (string/slice bare (+ eq 1)))]
+            (when (rd-member? (syntax :long-pattern) name) (set given true))
+            (def value
+              (cond
+                (rd-member? (syntax :long-pair) name)
+                (do (++ i) (take-next))
+                (rd-member? (syntax :long-value) name)
+                (if (not (nil? attached)) attached (take-next))
+                nil))
+            (when (and value (rd-member? (syntax :long-file) name))
+              (array/push reads value)))
+          (do
+            (var k 1)
+            (var done false)
+            (while (and (not done) (< k (length bare)))
+              (def ch (string/slice bare k (+ k 1)))
+              (cond
+                (rd-contains? (syntax :short-tail) ch)
+                (set done true)
+                (rd-contains? (syntax :short-value) ch)
+                (do
+                  (when (rd-contains? (syntax :short-pattern) ch) (set given true))
+                  (def rest (string/slice bare (+ k 1)))
+                  (def value (if (= rest "") (take-next) rest))
+                  (when (and value (rd-contains? (syntax :short-file) ch))
+                    (array/push reads value))
+                  (set done true))
+                nil)
+              (++ k))))))
     (unless given
       (when (and (= head "yq")
                  (> (length operands) 0)
                  (rd-member? ["eval" "e" "eval-all" "ea"] (rd-unquote (first operands))))
         (array/remove operands 0))
+      (var pre-redir 0)
+      (while (and (< pre-redir (length operands))
+                  (not (rd-redirection? (in operands pre-redir))))
+        (++ pre-redir))
       (def lone-file (and (= head "yq")
-                          (= (length operands) 1)
+                          (= pre-redir 1)
                           (rd-contains? (rd-unquote (first operands)) "/")))
       (when (and (> (length operands) 0) (not lone-file))
         (array/remove operands 0)))
@@ -359,13 +353,11 @@
     (do
       (def out @[])
       (var skip false)
-      (var skip-redir false)
       (for i 0 (length args)
         (def w (in args i))
         (cond
           skip (set skip false)
-          skip-redir (set skip-redir false)
-          (rd-redirection? w) (set skip-redir (rd-bare-redirection? w))
+          (rd-redirection? w) nil
           (let [takes (case head
                         "cp" (rd-member? ["-t" "--target-directory"] w)
                         "install" (rd-member? ["-t" "--target-directory"] w)

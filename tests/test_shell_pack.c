@@ -492,7 +492,13 @@ static void test_default_pack_law(void **state)
 	char *sed_abbr_exp[] = { "sed", "--exp=p", "~/.netrc", NULL };
 	char *sed_abbr_fi[] = { "sed", "--fi", "~/.netrc", "src/", NULL };
 	char *gawk_abbr_sou[] = { "gawk", "--sou={print}", "~/.netrc", NULL };
+	char *gawk_abbr_lo[] = { "gawk", "--lo", "~/.netrc", NULL };
+	char *gawk_load[] = { "gawk", "--load", "~/.netrc", "~/.ssh/id_rsa", NULL };
 	char *cat_attached_redir[] = { "cat", ">/dev/null", "~/.netrc", NULL };
+	char *cat_quoted_gt[] = { "cat", ">", "~/.netrc", NULL };
+	char *grep_quoted_gt[] = { "grep", ">", "~/.netrc", NULL };
+	char *grep_dd_gt[] = { "grep", "--", ">", "~/.netrc", NULL };
+	char *yq_redir_out[] = { "yq", "~/.kube/config", ">", "/tmp/out", NULL };
 	char *rmt[] = { "rm", "-rf", "target/", NULL };
 	char *mkfs[] = { "mkfs.ext4", "-F", "disk.img", NULL };
 	char *force[] = { "git", "push", "--force", "origin", "main", NULL };
@@ -543,7 +549,25 @@ static void test_default_pack_law(void **state)
 	assert_int_equal(check_line(f, gawk_abbr_sou, 3, reason, sizeof(reason)),
 			 Decision_deny);
 	assert_non_null(strstr(reason, "reads-credential"));
+	assert_int_equal(check_line(f, gawk_abbr_lo, 3, reason, sizeof(reason)),
+			 Decision_deny);
+	assert_non_null(strstr(reason, "reads-credential"));
+	assert_int_equal(check_line(f, gawk_load, 4, reason, sizeof(reason)),
+			 Decision_deny);
+	assert_non_null(strstr(reason, "reads-credential"));
 	assert_int_equal(check_line(f, cat_attached_redir, 3, reason, sizeof(reason)),
+			 Decision_deny);
+	assert_non_null(strstr(reason, "reads-credential"));
+	assert_int_equal(check_line(f, cat_quoted_gt, 3, reason, sizeof(reason)),
+			 Decision_deny);
+	assert_non_null(strstr(reason, "reads-credential"));
+	assert_int_equal(check_line(f, grep_quoted_gt, 3, reason, sizeof(reason)),
+			 Decision_deny);
+	assert_non_null(strstr(reason, "reads-credential"));
+	assert_int_equal(check_line(f, grep_dd_gt, 4, reason, sizeof(reason)),
+			 Decision_deny);
+	assert_non_null(strstr(reason, "reads-credential"));
+	assert_int_equal(check_line(f, yq_redir_out, 4, reason, sizeof(reason)),
 			 Decision_deny);
 	assert_non_null(strstr(reason, "reads-credential"));
 
