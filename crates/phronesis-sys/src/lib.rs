@@ -490,6 +490,33 @@ impl Drop for Supervisor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::OsString;
+    use std::sync::Mutex;
+
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    struct EnvRestore {
+        saved: Vec<(&'static str, Option<OsString>)>,
+    }
+
+    impl EnvRestore {
+        fn capture(keys: &[&'static str]) -> Self {
+            Self {
+                saved: keys.iter().map(|&k| (k, std::env::var_os(k))).collect(),
+            }
+        }
+    }
+
+    impl Drop for EnvRestore {
+        fn drop(&mut self) {
+            for (k, v) in &self.saved {
+                match v {
+                    Some(val) => std::env::set_var(k, val),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+    }
 
     fn seat(dir: &Path, entry: Entry) -> Supervisor {
         seat_for(dir, entry, "00000000000000000000000000000001")
@@ -549,6 +576,12 @@ mod tests {
 
     #[test]
     fn the_embedded_pack_judges_a_line() {
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _restore = EnvRestore::capture(&[
+            "PHRONESIS_PREFIX",
+            "PHRONESIS_PACK_ROOT",
+            "PHRONESIS_JANET_PACK",
+        ]);
         let dir = tempfile::tempdir().unwrap();
         let mut sup = seat(dir.path(), Entry::Shell);
         let allowed = sup.check_shell(dir.path(), &words("ls -la")).unwrap();
@@ -615,6 +648,7 @@ mod tests {
 
     #[test]
     fn a_shell_check_refuses_an_unbound_seat_and_a_nul_word() {
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let state = dir.path().join("state");
         let runtime = dir.path().join("runtime");
