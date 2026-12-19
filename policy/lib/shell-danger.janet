@@ -942,17 +942,25 @@
 (defn recursive-mode-change? [argv]
   (truthy? (find recursive-mode-command? (commands argv))))
 
-# A git push that can overwrite or drop history on the remote with no
-# check: `--force`, a short cluster holding f (`-fu`), `--mirror`, or a refspec
-# starting with +. A `--force-with-lease` push is judged by
-# lease-push-guarded? below.
-(defn- force-push? [cmd]
-  (def at (find-index (fn [a] (= a "push")) cmd))
-  (and at
-       (truthy? (find (fn [a] (or (= a "--force") (= a "--mirror")
-                                  (short-has? a "f")
-                                  (and (pre? "+" a) (> (length a) 1))))
-                      (slice cmd (+ at 1))))))
+# Git's subcommand index past global options (-C DIR, -c KEY=VALUE, ...).
+(defn- git-subcommand-at [cmd]
+  (var i 1)
+  (var at nil)
+  (def n (length cmd))
+  (while (and (nil? at) (< i n))
+    (def a (in cmd i))
+    (cond
+      (member? ["-C" "-c" "--git-dir" "--work-tree" "--namespace"] a) (+= i 2)
+      (pre? "-" a) (++ i)
+      (set at i)))
+  at)
+
+(def- git-push-long
+  ["--all" "--atomic" "--delete" "--dry-run" "--exec" "--follow-tags" "--force"
+   "--force-if-includes" "--force-with-lease" "--mirror" "--no-force-with-lease"
+   "--no-thin" "--no-verify" "--porcelain" "--progress" "--prune" "--push-option"
+   "--quiet" "--receive-pack" "--recurse-submodules" "--repo" "--set-upstream"
+   "--signed" "--tags" "--thin" "--verbose"])
 
 # The branches a lease push may not replace on its own. ljos turns this
 # refusal into a question for the person, and adds the protected branches
@@ -981,6 +989,77 @@
   (def colon (string/find ":" s))
   (lease-branch (if colon (string/slice s (+ colon 1)) s)))
 
+# Parse one `git push` invocation past global options and subcommand.
+# Returns nil when `cmd` is not a `git push` (`git commit -m push --force`,
+# `git stash push`). Expands unique long-option prefixes, skips values of
+# valued push options (`-o`, `--repo`, ...), and tracks dry runs.
+(defn- see-push [cmd]
+  (def at (git-subcommand-at cmd))
+  (when (and at (= (in cmd at) "push"))
+    (def rest (slice cmd (+ at 1)))
+    (var dry false)
+    (var force false)
+    (var mirror false)
+    (var plus false)
+    (var lease false)
+    (var del false)
+    (var every false)
+    (def words @[])
+    (def named @[])
+    (var opts true)
+    (var i 0)
+    (def n (length rest))
+    (while (< i n)
+      (def raw (in rest i))
+      (++ i)
+      (cond
+        (not opts)
+        (do
+          (array/push words raw)
+          (when (and (pre? "+" raw) (> (length raw) 1)) (set plus true))
+          (when (and (pre? ":" raw) (> (length raw) 1)) (set del true)))
+        (= raw "--") (set opts false)
+        (let [a (expand-long raw git-push-long)
+              eq (string/find "=" a)
+              name (if eq (string/slice a 0 eq) a)]
+          (if (and (pre? "-" name) (not= name "-"))
+            (do
+              (cond
+                (= name "--dry-run") (set dry true)
+                (= name "--force-with-lease")
+                (do
+                  (set lease true)
+                  (when eq
+                    (let [v (string/slice a (+ eq 1))
+                          colon (string/find ":" v)
+                          bname (if colon (string/slice v 0 colon) v)]
+                      (unless (= bname "") (array/push named [(lease-branch bname)])))))
+                (= name "--force") (set force true)
+                (= name "--mirror") (set mirror true)
+                (= name "--delete") (set del true)
+                (member? ["--all" "--branches"] name) (set every true)
+                (short-flags? name)
+                (do
+                  (when (short-has? name "n") (set dry true))
+                  (when (short-has? name "f") (set force true))
+                  (when (short-has? name "d") (set del true))))
+              (when (and (nil? eq) (member? push-valued name))
+                (++ i)))
+            (do
+              (array/push words raw)
+              (when (and (pre? "+" raw) (> (length raw) 1)) (set plus true))
+              (when (and (pre? ":" raw) (> (length raw) 1)) (set del true)))))))
+    {:dry dry :force force :mirror mirror :plus plus :lease lease
+     :delete del :every every :words words :named named}))
+
+# A git push that can overwrite or drop history on the remote with no
+# check: `--force`, a short cluster holding f (`-fu`), `--mirror`, or a refspec
+# starting with +. A `--force-with-lease` push is judged by
+# lease-push-guarded? below.
+(defn- force-push? [cmd]
+  (when-let [s (see-push cmd)]
+    (and (not (s :dry)) (or (s :force) (s :mirror) (s :plus)))))
+
 # A `--force-with-lease` push (any form, with `--force-if-includes` or not)
 # whose destination is main, master or develop, or that its words do not
 # name: no refspec, HEAD, a wildcard, `--all` or `--branches`. The destination
@@ -990,47 +1069,15 @@
 # remote refuses it when it holds commits the pusher has not seen. Mirrors
 # ljos-policyd's lease_push_guarded.
 (defn- lease-push-guarded? [cmd]
-  (def at (find-index (fn [a] (= a "push")) cmd))
-  (def rest (if at (slice cmd (+ at 1)) []))
-  (when (find lease-flag? rest)
-    (def words @[])
-    (def named @[])
-    (var every false)
-    (var skip false)
-    (var tail false)
-    (each a rest
-      (cond
-        tail (array/push words a)
-        skip (set skip false)
-        (= a "--") (set tail true)
-        (member? push-valued a) (set skip true)
-        (member? ["--all" "--branches"] a) (set every true)
-        (pre? "--force-with-lease=" a)
-        (let [v (string/slice a 19)
-              colon (string/find ":" v)
-              name (if colon (string/slice v 0 colon) v)]
-          (unless (= name "") (array/push named [(lease-branch name)])))
-        (pre? "-" a) nil
-        (array/push words a)))
-    (def specs (if (> (length words) 1) (slice words 1) []))
-    (or every
-        (empty? specs)
-        (not (nil? (find-index (fn [b] (or (nil? b) (member? lease-guarded b)))
-                               (array/concat (map refspec-branch specs)
-                                             (map first named))))))))
-
-# Git's subcommand index past global options (-C DIR, -c KEY=VALUE, ...).
-(defn- git-subcommand-at [cmd]
-  (var i 1)
-  (var at nil)
-  (def n (length cmd))
-  (while (and (nil? at) (< i n))
-    (def a (in cmd i))
-    (cond
-      (member? ["-C" "-c" "--git-dir" "--work-tree" "--namespace"] a) (+= i 2)
-      (pre? "-" a) (++ i)
-      (set at i)))
-  at)
+  (when-let [s (see-push cmd)]
+    (when (and (not (s :dry)) (s :lease))
+      (def words (s :words))
+      (def specs (if (> (length words) 1) (slice words 1) []))
+      (or (s :every)
+          (empty? specs)
+          (not (nil? (find-index (fn [b] (or (nil? b) (member? lease-guarded b)))
+                                 (array/concat (map refspec-branch specs)
+                                               (map first (s :named))))))))))
 
 (defn- whole-tree? [p] (member? ["." "./" ":/" ":" "*" "-A"] p))
 
@@ -1102,19 +1149,14 @@
 (defn- lease-push-any? [argv]
   (truthy? (find (fn [cmd]
                    (and (= (argv-base (in cmd 0)) "git")
-                        (let [at (git-subcommand-at cmd)]
-                          (and at (= (in cmd at) "push")
-                               (find lease-flag? (slice cmd (+ at 1)))))))
+                        (when-let [s (see-push cmd)]
+                          (and (not (s :dry)) (s :lease)))))
                  (commands argv))))
 
 # Long options per git subcommand, for abbreviations: `push --mir` is
 # `--mirror`, `reset --har` is `--hard`.
 (def- git-long
-  {"push" ["--all" "--atomic" "--delete" "--dry-run" "--exec" "--follow-tags" "--force"
-           "--force-if-includes" "--force-with-lease" "--mirror" "--no-force-with-lease"
-           "--no-thin" "--no-verify" "--porcelain" "--progress" "--prune" "--push-option"
-           "--quiet" "--receive-pack" "--recurse-submodules" "--repo" "--set-upstream"
-           "--signed" "--tags" "--thin" "--verbose"]
+  {"push" git-push-long
    "reset" ["--hard" "--soft" "--mixed" "--merge" "--keep" "--quiet" "--patch"]
    "clean" ["--directories" "--dry-run" "--exclude" "--force" "--interactive" "--quiet"]
    "switch" ["--conflict" "--create" "--detach" "--discard-changes" "--force" "--guess"
@@ -1140,14 +1182,11 @@
   (defn short [c] (truthy? (find (fn [a] (short-has? a c)) rest)))
   (defn has [f] (member? rest f))
   (cond
-    (force-push? cmd) "git-force-push"
-    (lease-push-guarded? cmd)
+    (force-push? raw) "git-force-push"
+    (lease-push-guarded? raw)
     "git-force-push"
     (nil? sub) nil
-    (and (= sub "push")
-         (find (fn [a] (or (= a "--delete") (short-has? a "d")
-                           (and (pre? ":" a) (> (length a) 1))))
-               rest))
+    (when-let [s (see-push raw)] (and (not (s :dry)) (s :delete)))
     "git-push-delete"
     (and (= sub "reset") (has "--hard")) "git-reset-hard"
     # checkout -f and switch --discard-changes throw away local edits.

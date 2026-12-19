@@ -474,6 +474,9 @@ static void test_default_pack_law(void **state)
 	char *lease[] = { "git", "push", "--force-with-lease", "origin", "x", NULL };
 	char *leasem[] = { "git", "push", "--force-with-lease", "origin", "main", NULL };
 	char *plain[] = { "git", "push", "-u", "origin", "x", NULL };
+	char *commit_pf[] = { "git", "commit", "-m", "push", "--force", NULL };
+	char *push_ov[] = { "git", "push", "-o", "-f", "origin", "main", NULL };
+	char *push_dry[] = { "git", "push", "--dry-run", "--force", "origin", "main", NULL };
 	char *rmt[] = { "rm", "-rf", "target/", NULL };
 	char *mkfs[] = { "mkfs.ext4", "-F", "disk.img", NULL };
 	char *force[] = { "git", "push", "--force", "origin", "main", NULL };
@@ -492,6 +495,9 @@ static void test_default_pack_law(void **state)
 	assert_int_equal(check_line(f, poetry, 2, NULL, 0), Decision_allow);
 	assert_int_equal(check_line(f, lease, 5, NULL, 0), Decision_allow);
 	assert_int_equal(check_line(f, plain, 5, NULL, 0), Decision_allow);
+	assert_int_equal(check_line(f, commit_pf, 5, NULL, 0), Decision_allow);
+	assert_int_equal(check_line(f, push_ov, 6, NULL, 0), Decision_allow);
+	assert_int_equal(check_line(f, push_dry, 6, NULL, 0), Decision_allow);
 	assert_int_equal(check_line(f, rmt, 3, NULL, 0), Decision_allow);
 	assert_int_equal(check_line(f, mkfs, 3, NULL, 0), Decision_allow);
 
