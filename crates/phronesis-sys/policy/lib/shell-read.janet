@@ -186,9 +186,31 @@
   (and (rd-redirection? w)
        (= "" (string/triml (rd-redirection-body w) "<>&|"))))
 
+(defn- rd-expand-long [name options]
+  (if (or (empty? options) (not (rd-pre? "--" name)) (= name "--"))
+    name
+    (if (rd-member? options name)
+      name
+      (let [hits (filter (fn [o] (rd-pre? name o)) options)]
+        (if (= (length hits) 1) (in hits 0) name)))))
+
 (def- pat-grep
   {:short-value "ABCDdefm"
    :short-tail ""
+   :long-options ["--after-context" "--basic-regexp" "--before-context"
+                  "--binary" "--binary-files" "--byte-offset" "--color"
+                  "--colour" "--context" "--count" "--dereference-recursive"
+                  "--devices" "--directories" "--exclude" "--exclude-dir"
+                  "--exclude-from" "--extended-regexp" "--file"
+                  "--files-with-matches" "--files-without-match"
+                  "--fixed-strings" "--group-separator" "--help"
+                  "--ignore-case" "--include" "--initial-tab" "--invert-match"
+                  "--label" "--line-buffered" "--line-number" "--line-regexp"
+                  "--max-count" "--no-filename" "--no-group-separator"
+                  "--no-ignore-case" "--no-messages" "--null" "--null-data"
+                  "--only-matching" "--perl-regexp" "--quiet" "--recursive"
+                  "--regexp" "--silent" "--text" "--version" "--with-filename"
+                  "--word-regexp"]
    :long-value ["--regexp" "--file" "--after-context" "--before-context"
                 "--context" "--max-count" "--devices" "--directories"
                 "--binary-files" "--label" "--include" "--exclude"
@@ -202,6 +224,11 @@
 (def- pat-sed
   {:short-value "efl"
    :short-tail "i"
+   :long-options ["--binary" "--debug" "--expression" "--file"
+                  "--follow-symlinks" "--help" "--in-place" "--line-length"
+                  "--null-data" "--posix" "--quiet" "--regexp-extended"
+                  "--sandbox" "--separate" "--silent" "--unbuffered"
+                  "--version"]
    :long-value ["--expression" "--file" "--line-length"]
    :long-pair []
    :short-file "f"
@@ -212,6 +239,14 @@
 (def- pat-awk
   {:short-value "efvEFilW"
    :short-tail ""
+   :long-options ["--assign" "--bignum" "--characters-as-bytes" "--copyright"
+                  "--csv" "--debug" "--dump-variables" "--exec"
+                  "--field-separator" "--file" "--gen-pot" "--help"
+                  "--include" "--lint" "--lint-old" "--load"
+                  "--non-decimal-data" "--no-optimize" "--optimize" "--posix"
+                  "--pretty-print" "--profile" "--re-interval" "--sandbox"
+                  "--source" "--trace" "--traditional" "--use-lc-numeric"
+                  "--version"]
    :long-value ["--file" "--exec" "--source" "--assign"
                 "--field-separator" "--include" "--load"]
    :long-pair []
@@ -223,6 +258,7 @@
 (def- pat-jq
   {:short-value "fLIopw"
    :short-tail ""
+   :long-options []
    :long-value ["--from-file" "--indent" "--library-path"
                 "--output-format" "--input-format"]
    :long-pair ["--arg" "--argjson" "--slurpfile" "--rawfile"]
@@ -249,6 +285,7 @@
     (def operands @[])
     (var given false)
     (var opts true)
+    (var skip-redir false)
     (var i 0)
     (defn take-next []
       (def v (get args i))
@@ -258,9 +295,10 @@
       (def w (in args i))
       (++ i)
       (cond
-        (or (rd-redirection? w)
-            (and (> i 1) (rd-bare-redirection? (in args (- i 2)))))
-        nil
+        skip-redir
+        (set skip-redir false)
+        (rd-redirection? w)
+        (set skip-redir (rd-bare-redirection? w))
         (let [bare (rd-unquote w)]
           (cond
             (or (not opts) (= bare "-") (not (rd-pre? "-" bare)))
@@ -269,7 +307,8 @@
             (set opts false)
             (rd-pre? "--" bare)
             (let [eq (string/find "=" bare)
-                  name (if eq (string/slice bare 0 eq) bare)
+                  raw-name (if eq (string/slice bare 0 eq) bare)
+                  name (rd-expand-long raw-name (syntax :long-options))
                   attached (when eq (string/slice bare (+ eq 1)))]
               (when (rd-member? (syntax :long-pattern) name) (set given true))
               (def value
@@ -320,11 +359,13 @@
     (do
       (def out @[])
       (var skip false)
+      (var skip-redir false)
       (for i 0 (length args)
         (def w (in args i))
         (cond
           skip (set skip false)
-          (rd-redirection? w) nil
+          skip-redir (set skip-redir false)
+          (rd-redirection? w) (set skip-redir (rd-bare-redirection? w))
           (let [takes (case head
                         "cp" (rd-member? ["-t" "--target-directory"] w)
                         "install" (rd-member? ["-t" "--target-directory"] w)
@@ -337,9 +378,8 @@
           (let [write-opt (or (rd-pre? "--target-directory=" w)
                               (rd-pre? "--directory=" w)
                               (rd-pre? "--output=" w)
-                              (and (= head "dd") (not (rd-pre? "if=" w))))
-                after-redir (and (> i 0) (rd-redirection? (in args (- i 1))))]
-            (unless (or write-opt after-redir) (array/push out w)))))
+                              (and (= head "dd") (not (rd-pre? "if=" w))))]
+            (unless write-opt (array/push out w)))))
       (when (and (rd-member? ["cp" "install" "rsync" "scp"] head)
                  (not (find |(or (= $ "-t") (rd-pre? "--target-directory" $)) args)))
         (var last-at nil)
