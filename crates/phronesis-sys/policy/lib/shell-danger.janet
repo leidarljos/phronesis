@@ -1020,7 +1020,7 @@
           (when (and (pre? ":" raw) (> (length raw) 1)) (set del true)))
         (= raw "--") (set opts false)
         (let [a (expand-long raw git-push-long)
-              eq (string/find "=" a)
+              eq (when (pre? "--" a) (string/find "=" a))
               name (if eq (string/slice a 0 eq) a)]
           (if (and (pre? "-" name) (not= name "-"))
             (do
