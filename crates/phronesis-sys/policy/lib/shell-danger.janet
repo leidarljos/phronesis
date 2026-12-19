@@ -956,8 +956,8 @@
   at)
 
 (def- git-push-long
-  ["--all" "--atomic" "--delete" "--dry-run" "--exec" "--follow-tags" "--force"
-   "--force-if-includes" "--force-with-lease" "--mirror" "--no-force-with-lease"
+  ["--all" "--atomic" "--branches" "--delete" "--dry-run" "--exec" "--follow-tags" "--force"
+   "--force-if-includes" "--force-with-lease" "--mirror" "--no-dry-run" "--no-force-with-lease"
    "--no-thin" "--no-verify" "--porcelain" "--progress" "--prune" "--push-option"
    "--quiet" "--receive-pack" "--recurse-submodules" "--repo" "--set-upstream"
    "--signed" "--tags" "--thin" "--verbose"])
@@ -1024,8 +1024,10 @@
               name (if eq (string/slice a 0 eq) a)]
           (if (and (pre? "-" name) (not= name "-"))
             (do
+              (var takes-next false)
               (cond
-                (= name "--dry-run") (set dry true)
+                (= name "--dry-run") (when (nil? eq) (set dry true))
+                (= name "--no-dry-run") (set dry false)
                 (= name "--force-with-lease")
                 (do
                   (set lease true)
@@ -1040,10 +1042,19 @@
                 (member? ["--all" "--branches"] name) (set every true)
                 (short-flags? name)
                 (do
-                  (when (short-has? name "n") (set dry true))
-                  (when (short-has? name "f") (set force true))
-                  (when (short-has? name "d") (set del true))))
-              (when (and (nil? eq) (member? push-valued name))
+                  (var k 1)
+                  (var done false)
+                  (while (and (not done) (< k (length name)))
+                    (case (string/slice name k (+ k 1))
+                      "o" (do
+                            (when (= (+ k 1) (length name)) (set takes-next true))
+                            (set done true))
+                      "n" (set dry true)
+                      "f" (set force true)
+                      "d" (set del true)
+                      nil)
+                    (++ k))))
+              (when (or takes-next (and (nil? eq) (member? push-valued name)))
                 (++ i)))
             (do
               (array/push words raw)
