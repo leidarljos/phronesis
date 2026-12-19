@@ -54,6 +54,8 @@ pub mod ffi {
         /// malloc'd PolicyDecision message the caller frees.
         pub fn ljos_phronesis_check_shell(
             s: *mut phronesis_supervisor_t,
+            agent_hi: u64,
+            agent_lo: u64,
             cwd: *const c_char,
             argv: *const *const c_char,
             argc: c_int,
@@ -268,13 +270,41 @@ pub fn name_embedded_pack(entry: Entry) -> io::Result<PathBuf> {
 }
 
 /// One open seat.
+///
+/// A seat is not `Send`. The vendored Janet VM is thread-local, so the
+/// seat stays on the thread that first judged with it.
 pub struct Supervisor {
     raw: *mut ffi::phronesis_supervisor_t,
+    /// Agent last bound, as the two halves of its 32 hex digits.
+    /// Both zero until a bind succeeds.
+    agent_hi: u64,
+    agent_lo: u64,
 }
 
-// SAFETY: the seat is used from one thread at a time by its owner; the C
-// library keeps no thread affinity.
-unsafe impl Send for Supervisor {}
+/// `agent_hex` is 32 hex digits, the form `phronesis_agent_id_to_hex`
+/// writes back. Zero is not an agent: the C helper encodes it as an
+/// empty string and the workspace lookup misses.
+fn parse_agent_id(agent_hex: &str) -> io::Result<(u64, u64)> {
+    let bytes = agent_hex.as_bytes();
+    if bytes.len() != 32 || !bytes.iter().all(|b| b.is_ascii_hexdigit()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "agent id is 32 hex digits",
+        ));
+    }
+    let canonical = agent_hex.to_ascii_lowercase();
+    let hi = u64::from_str_radix(&canonical[..16], 16)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "agent id is 32 hex digits"))?;
+    let lo = u64::from_str_radix(&canonical[16..], 16)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "agent id is 32 hex digits"))?;
+    if hi == 0 && lo == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "agent id is zero",
+        ));
+    }
+    Ok((hi, lo))
+}
 
 fn c_path(p: &Path) -> io::Result<CString> {
     #[cfg(unix)]
@@ -306,18 +336,26 @@ impl Supervisor {
         if rc != 0 || raw.is_null() {
             return Err(io::Error::other(format!("phronesis_supervisor_open: {rc}")));
         }
-        Ok(Self { raw })
+        Ok(Self {
+            raw,
+            agent_hi: 0,
+            agent_lo: 0,
+        })
     }
 
-    /// Bind the seat for `agent` (32 hex digits) in `mode` to `workspace`.
-    /// A busy slot (`-4`) is tried again briefly; an already bound seat
-    /// (`-2`) is not an error.
+    /// Bind `agent_hex` (32 hex digits) in `mode` to `workspace`.
+    ///
+    /// The id is stored in lowercase. Shell checks name that agent, which
+    /// is the one the workspace lookup re-encodes. A busy slot (`-4`) is
+    /// tried again briefly; an already bound seat (`-2`) is not an error.
     ///
     /// # Errors
     ///
-    /// Any other refusal.
+    /// The id is not 32 hex digits, it is zero, or the library refused it.
     pub fn bind(&mut self, agent_hex: &str, mode: &str, workspace: &Path) -> io::Result<()> {
-        let agent = CString::new(agent_hex)
+        let (hi, lo) = parse_agent_id(agent_hex)?;
+        let canonical = format!("{hi:016x}{lo:016x}");
+        let agent = CString::new(canonical)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "agent id holds a NUL"))?;
         let mode_c = CString::new(mode)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "mode holds a NUL"))?;
@@ -336,7 +374,11 @@ impl Supervisor {
                 )
             };
             match rc {
-                0 | -2 => return Ok(()),
+                0 | -2 => {
+                    self.agent_hi = hi;
+                    self.agent_lo = lo;
+                    return Ok(());
+                }
                 -4 if tries < 20 => {
                     let pause = 200 + stagger + tries * 100;
                     std::thread::sleep(std::time::Duration::from_micros(pause));
@@ -357,28 +399,34 @@ impl Supervisor {
     ///
     /// The library gave no decision.
     pub fn check_shell(&mut self, cwd: &Path, argv: &[String]) -> io::Result<Verdict> {
+        if self.agent_hi == 0 && self.agent_lo == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "seat is not bound",
+            ));
+        }
         let argc = libc::c_int::try_from(argv.len())
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "too many words"))?;
         let cwd_c = c_path(cwd)?;
-        let mut words: Vec<Option<CString>> = Vec::with_capacity(argv.len());
+        // An interior NUL is not an empty word. Collapsing it would judge
+        // a different command than the one the caller holds.
+        let mut words: Vec<CString> = Vec::with_capacity(argv.len());
         for a in argv {
-            words.push(if a.is_empty() {
-                None
-            } else {
-                CString::new(a.as_str()).ok()
-            });
+            words.push(CString::new(a.as_str()).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidInput, "argv word holds a NUL")
+            })?);
         }
-        let mut ptrs: Vec<*const libc::c_char> = Vec::with_capacity(argv.len());
-        for word in &words {
-            ptrs.push(word.as_deref().unwrap_or(c"").as_ptr());
-        }
+        let ptrs: Vec<*const libc::c_char> = words.iter().map(|word| word.as_ptr()).collect();
         let mut out: *mut u8 = std::ptr::null_mut();
         let mut out_len: usize = 0;
         // SAFETY: the seat is open; `ptrs` holds `argc` valid C strings; `out`
-        // and `out_len` are valid for writes.
+        // and `out_len` are valid for writes. `agent_hi`/`agent_lo` are the
+        // pair bind stored.
         let rc = unsafe {
             ffi::ljos_phronesis_check_shell(
                 self.raw,
+                self.agent_hi,
+                self.agent_lo,
                 cwd_c.as_ptr(),
                 ptrs.as_ptr(),
                 argc,
@@ -444,6 +492,10 @@ mod tests {
     use super::*;
 
     fn seat(dir: &Path, entry: Entry) -> Supervisor {
+        seat_for(dir, entry, "00000000000000000000000000000001")
+    }
+
+    fn open_seat(dir: &Path, entry: Entry) -> Supervisor {
         // The pack is named once per process; the tests share the entry.
         let prefix = install_pack_in(&dir.join("cache")).unwrap();
         let share = prefix.join("share/phronesis");
@@ -457,9 +509,12 @@ mod tests {
         let runtime = dir.join("runtime");
         std::fs::create_dir_all(&state).unwrap();
         std::fs::create_dir_all(&runtime).unwrap();
-        let mut sup = Supervisor::open(&state, &runtime).unwrap();
-        sup.bind("00000000000000000000000000000001", "seat", dir)
-            .unwrap();
+        Supervisor::open(&state, &runtime).unwrap()
+    }
+
+    fn seat_for(dir: &Path, entry: Entry, agent: &str) -> Supervisor {
+        let mut sup = open_seat(dir, entry);
+        sup.bind(agent, "seat", dir).unwrap();
         sup
     }
 
@@ -526,5 +581,68 @@ mod tests {
             .check_shell(dir.path(), &words("cat README.md"))
             .unwrap();
         assert_eq!(plain.decision, Decision::Allow, "{plain:?}");
+        // Janet's VM is thread-local. These stay in this test so they run
+        // on the thread that initialized it.
+        a_shell_check_names_the_agent_last_bound();
+        an_uppercase_agent_id_is_the_same_slot_as_its_lowercase_form();
+        an_overlong_word_is_field_too_long();
+    }
+
+    fn a_shell_check_names_the_agent_last_bound() {
+        let dir = tempfile::tempdir().unwrap();
+        let wide = dir.path().join("wide");
+        let narrow = wide.join("narrow");
+        std::fs::create_dir_all(&narrow).unwrap();
+        let mut sup = open_seat(dir.path(), Entry::Shell);
+        // Agent 1 owns the wide root. Agent 2, bound last, owns only the
+        // nested root. The wide cwd is inside agent 1 and outside agent 2.
+        sup.bind("00000000000000000000000000000001", "seat", &wide)
+            .unwrap();
+        sup.bind("00000000000000000000000000000002", "seat", &narrow)
+            .unwrap();
+        let outside = sup.check_shell(&wide, &words("ls -la")).unwrap();
+        assert_eq!(outside.decision, Decision::Deny, "{outside:?}");
+        let inside = sup.check_shell(&narrow, &words("ls -la")).unwrap();
+        assert_eq!(inside.decision, Decision::Allow, "{inside:?}");
+    }
+
+    fn an_uppercase_agent_id_is_the_same_slot_as_its_lowercase_form() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sup = seat_for(dir.path(), Entry::Shell, "0000000000000000000000000000000A");
+        let allowed = sup.check_shell(dir.path(), &words("ls -la")).unwrap();
+        assert_eq!(allowed.decision, Decision::Allow, "{allowed:?}");
+    }
+
+    #[test]
+    fn a_shell_check_refuses_an_unbound_seat_and_a_nul_word() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        let runtime = dir.path().join("runtime");
+        std::fs::create_dir_all(&state).unwrap();
+        std::fs::create_dir_all(&runtime).unwrap();
+        let mut bare = Supervisor::open(&state, &runtime).unwrap();
+        let unbound = bare.check_shell(dir.path(), &words("ls")).unwrap_err();
+        assert_eq!(unbound.kind(), io::ErrorKind::InvalidInput);
+        let bad_id = bare.bind("seat-agent", "seat", dir.path()).unwrap_err();
+        assert_eq!(bad_id.kind(), io::ErrorKind::InvalidInput);
+        let zero = bare
+            .bind("00000000000000000000000000000000", "seat", dir.path())
+            .unwrap_err();
+        assert_eq!(zero.kind(), io::ErrorKind::InvalidInput);
+
+        let mut sup = seat(dir.path(), Entry::Shell);
+        let nul = sup
+            .check_shell(dir.path(), &["ls".into(), "a\0b".into()])
+            .unwrap_err();
+        assert_eq!(nul.kind(), io::ErrorKind::InvalidInput);
+    }
+
+    fn an_overlong_word_is_field_too_long() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sup = seat(dir.path(), Entry::Shell);
+        let word = "a".repeat(128 * 1024 + 1);
+        let verdict = sup.check_shell(dir.path(), &["echo".into(), word]).unwrap();
+        assert_eq!(verdict.decision, Decision::Deny, "{verdict:?}");
+        assert_eq!(verdict.code, 5, "{verdict:?}");
     }
 }

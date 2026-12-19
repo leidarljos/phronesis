@@ -35,7 +35,10 @@ fn main() {
     let gen = "vendor/capnp";
 
     // Janet, as meson builds janet_amalg: a host without processes.
+    // cargo_metadata is off so the archives can be named to the linker in
+    // dependency order below. GNU ld reads a static archive once.
     cc::Build::new()
+        .cargo_metadata(false)
         .file(format!("{janet}/janet.c"))
         .include(janet)
         .define("JANET_API", "")
@@ -46,6 +49,7 @@ fn main() {
 
     // The Cap'n Proto C runtime, static.
     cc::Build::new()
+        .cargo_metadata(false)
         .files(files_in(capn, "c", &[]))
         .include(capn)
         .define("CAPNP_C_STATIC", None)
@@ -54,6 +58,7 @@ fn main() {
 
     // capnp-janet: the runtime, and the Janet module the pack loads.
     cc::Build::new()
+        .cargo_metadata(false)
         .files(files_in(&format!("{cj}/src"), "c", &[]))
         .include(format!("{cj}/include"))
         .include(capn)
@@ -68,7 +73,8 @@ fn main() {
     // List(Text) as capn_ptr_list. The default pack path is unreachable on
     // purpose: the embedded pack is named through the environment.
     let mut lib = cc::Build::new();
-    lib.files(files_in(&format!("{ph}/src"), "c", &[]))
+    lib.cargo_metadata(false)
+        .files(files_in(&format!("{ph}/src"), "c", &[]))
         .files(files_in(gen, "c", &[]))
         .file("csrc/shell_encode.c")
         .include(format!("{ph}/include"))
@@ -89,6 +95,13 @@ fn main() {
         .warnings(false);
     lib.compile("phronesis");
 
+    let out = std::env::var("OUT_DIR").expect("OUT_DIR");
+    println!("cargo:rustc-link-search=native={out}");
+    // The seat references capnp-janet, which references Janet and the
+    // Cap'n Proto runtime. Each archive follows the one that calls it.
+    for lib in ["phronesis", "capnp_janet", "janet_amalg", "capnp_c"] {
+        println!("cargo:rustc-link-lib=static={lib}");
+    }
     for l in ["dl", "m", "pthread"] {
         println!("cargo:rustc-link-lib={l}");
     }

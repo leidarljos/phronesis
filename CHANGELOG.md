@@ -2,6 +2,15 @@
 
 <!-- towncrier release notes start -->
 
+## 0.3.3 (2026-12-18)
+
+### Fixes
+
+- Pass the bound agent ID `(hi, lo)` through `ljos_phronesis_check_shell` instead of hardcoding agent `...0001`, and reject zero or non-hex agent IDs before binding.
+- Reject argv words containing NUL bytes as `InvalidInput` and fail closed on `capn_text` overflow or `capn_set_text` errors.
+- Emit static archive link flags in dependency order (`phronesis`, `capnp_janet`, `janet_amalg`, `capnp_c`) in `phronesis-sys/build.rs` for single-pass linkers.
+
+
 ## 0.3.2 (2026-12-17)
 
 ### Fixes

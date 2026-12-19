@@ -3,22 +3,28 @@
 #include <capnp_c.h>
 #include <phronesis/supervisor.h>
 #include <policy.capnp.h>
+#include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <util.capnp.h>
 
-static capn_text ctext(const char *s)
+/* capn_text.len is a signed int. A length that does not fit is refused
+ * rather than truncated: a truncated word would be judged as a different
+ * command. */
+static int ctext_checked(const char *s, capn_text *out)
 {
-	capn_text t;
 	size_t len;
 
 	if (!s)
 		s = "";
 	len = strlen(s);
-	t.len = (int)len;
-	t.str = s;
-	t.seg = NULL;
-	return t;
+	if (len > (size_t)INT_MAX)
+		return -1;
+	out->len = (int)len;
+	out->str = s;
+	out->seg = NULL;
+	return 0;
 }
 
 static int write_msg(struct capn *c, uint8_t **out, size_t *out_len)
@@ -46,8 +52,9 @@ static int write_msg(struct capn *c, uint8_t **out, size_t *out_len)
 	return 0;
 }
 
-int ljos_phronesis_check_shell(phronesis_supervisor_t *sup, const char *cwd,
-			       const char *const *argv, int argc,
+int ljos_phronesis_check_shell(phronesis_supervisor_t *sup,
+			       uint64_t agent_hi, uint64_t agent_lo,
+			       const char *cwd, const char *const *argv, int argc,
 			       uint8_t **out, size_t *out_len)
 {
 	struct capn c;
@@ -62,19 +69,36 @@ int ljos_phronesis_check_shell(phronesis_supervisor_t *sup, const char *cwd,
 		return -1;
 	*out = NULL;
 	*out_len = 0;
+	/* A negative count, or words without a vector, is not an argv. */
+	if (argc < 0 || (argc > 0 && !argv))
+		return -1;
 	memset(&c, 0, sizeof(c));
 	capn_init_malloc(&c);
 	memset(&sc, 0, sizeof(sc));
 	sc.agentId.p = new_AgentId(capn_root(&c).seg).p;
 	{
-		struct AgentId id = { .hi = 0, .lo = 1 };
+		/* The seat that bind recorded. Workspace lookup re-encodes
+		 * this pair as 32 lowercase hex digits. */
+		struct AgentId id = { .hi = agent_hi, .lo = agent_lo };
 
 		write_AgentId(&id, (AgentId_ptr){ .p = sc.agentId.p });
 	}
-	sc.cwd = ctext(cwd ? cwd : "");
+	if (ctext_checked(cwd ? cwd : "", &sc.cwd) != 0) {
+		capn_free(&c);
+		return -1;
+	}
 	list = capn_new_ptr_list(capn_root(&c).seg, argc);
-	for (i = 0; i < argc; i++)
-		capn_set_text(list, i, ctext(argv[i] ? argv[i] : ""));
+	for (i = 0; i < argc; i++) {
+		capn_text word;
+
+		/* A failed write would drop the word and judge a shorter
+		 * command. Refuse the check instead. */
+		if (ctext_checked(argv[i] ? argv[i] : "", &word) != 0 ||
+		    capn_set_text(list, i, word) != 0) {
+			capn_free(&c);
+			return -1;
+		}
+	}
 #ifdef LJOS_ARGV_RAW_POINTER
 	sc.argv = list;
 #else
