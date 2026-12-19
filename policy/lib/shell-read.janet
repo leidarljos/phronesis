@@ -14,7 +14,10 @@
 (def- read-credential-parts
   [".ssh" ".gnupg" ".aws" ".azure" ".kube" ".docker" ".password-store"
    ".netrc" "_netrc" ".git-credentials" ".npmrc" ".pypirc" ".pgpass"
-   ".vault-token" ".secrets"])
+   ".vault-token" ".secrets" ".curlrc" "_curlrc"])
+
+(def- curlrc-dirs
+  [".config" "$xdg_config_home" "${xdg_config_home}"])
 
 (def- read-credential-paths
   [".config/gh/" ".config/gcloud" ".config/hub" ".config/ljos/"
@@ -42,19 +45,32 @@
 
 (defn- rd-contains? [hay needle] (truthy? (string/find needle hay)))
 
+(defn- config-curlrc? [parts]
+  (var hit false)
+  (for i 1 (length parts)
+    (when (= (in parts i) "curlrc")
+      (def dir (rd-unquote (in parts (- i 1))))
+      (when (or (rd-member? curlrc-dirs dir) (= dir ".config}"))
+        (set hit true))))
+  hit)
+
 # `seats.toml` and `ljos.toml` under ~/.config/ljos are config, not a
 # credential, unless the word names some other store as well.
+# A credential part has to be a whole path part, so a checkout named
+# `.ssh-notes` or `my_curlrc-guard` above the config does not count.
 (defn- ljos-config-file? [low]
   (when (rd-contains? low ".config/ljos")
     (def trimmed (string/trimr low "/"))
     (def name (rd-base trimmed))
     (when (or (= name "seats.toml") (= name "ljos.toml"))
-      (def rest (->> low
-                     (string/replace-all ".config/ljos/" " ")
-                     (string/replace-all ".config/ljos" " ")))
-      (and (not (find |(rd-contains? rest $) read-credential-parts))
-           (not (find |(and (not= $ ".config/ljos/") (rd-contains? rest $))
-                      read-credential-paths))))))
+      (def parts (string/split "/" trimmed))
+      (when (and (not (find |(rd-member? read-credential-parts $) parts))
+                 (not (config-curlrc? parts)))
+        (def rest (->> low
+                       (string/replace-all ".config/ljos/" " ")
+                       (string/replace-all ".config/ljos" " ")))
+        (not (find |(and (not= $ ".config/ljos/") (rd-contains? rest $))
+                   read-credential-paths))))))
 
 (defn credential-path? [w]
   ``Whether the word names a credential store by a path part such as `.ssh`,
@@ -64,6 +80,7 @@
     false
     (let [parts (string/split "/" low)]
       (or (truthy? (find |(rd-member? read-credential-parts $) parts))
+          (config-curlrc? parts)
           (truthy? (find |(rd-contains? low $) read-credential-paths))
           (string/has-suffix? ".config/ljos" low)
           (and (rd-pre? "/proc/" low) (string/has-suffix? "/environ" low))))))
@@ -165,40 +182,173 @@
           (++ i)))
       (cond bad :other n [:bytes n] :other))))
 
+(defn- rd-bare-redirection? [w]
+  (and (rd-redirection? w)
+       (= "" (string/triml (rd-redirection-body w) "<>&|"))))
+
+(def- pat-grep
+  {:short-value "ABCDdefm"
+   :short-tail ""
+   :long-value ["--regexp" "--file" "--after-context" "--before-context"
+                "--context" "--max-count" "--devices" "--directories"
+                "--binary-files" "--label" "--include" "--exclude"
+                "--exclude-dir" "--exclude-from" "--group-separator"]
+   :long-pair []
+   :short-file "f"
+   :long-file ["--file" "--exclude-from"]
+   :short-pattern "ef"
+   :long-pattern ["--regexp" "--file"]})
+
+(def- pat-sed
+  {:short-value "efl"
+   :short-tail "i"
+   :long-value ["--expression" "--file" "--line-length"]
+   :long-pair []
+   :short-file "f"
+   :long-file ["--file"]
+   :short-pattern "ef"
+   :long-pattern ["--expression" "--file"]})
+
+(def- pat-awk
+  {:short-value "efvEFilW"
+   :short-tail ""
+   :long-value ["--file" "--exec" "--source" "--assign"
+                "--field-separator" "--include" "--load"]
+   :long-pair []
+   :short-file "fEi"
+   :long-file ["--file" "--exec" "--include"]
+   :short-pattern "efE"
+   :long-pattern ["--source" "--file" "--exec"]})
+
+(def- pat-jq
+  {:short-value "fLIopw"
+   :short-tail ""
+   :long-value ["--from-file" "--indent" "--library-path"
+                "--output-format" "--input-format"]
+   :long-pair ["--arg" "--argjson" "--slurpfile" "--rawfile"]
+   :short-file "f"
+   :long-file ["--from-file" "--slurpfile" "--rawfile"]
+   :short-pattern "f"
+   :long-pattern ["--from-file"]})
+
+# Files read by grep, sed, awk, jq or yq: skip the first operand (pattern,
+# script or filter) unless an option supplied it, and track file-taking flags.
+(defn- pattern-reader-sources [head args]
+  (def syntax (case head
+                "grep" pat-grep
+                "egrep" pat-grep
+                "fgrep" pat-grep
+                "sed" pat-sed
+                "awk" pat-awk
+                "gawk" pat-awk
+                "jq" pat-jq
+                "yq" pat-jq
+                nil))
+  (when syntax
+    (def reads @[])
+    (def operands @[])
+    (var given false)
+    (var opts true)
+    (var i 0)
+    (defn take-next []
+      (def v (get args i))
+      (++ i)
+      v)
+    (while (< i (length args))
+      (def w (in args i))
+      (++ i)
+      (cond
+        (or (rd-redirection? w)
+            (and (> i 1) (rd-bare-redirection? (in args (- i 2)))))
+        nil
+        (let [bare (rd-unquote w)]
+          (cond
+            (or (not opts) (= bare "-") (not (rd-pre? "-" bare)))
+            (array/push operands w)
+            (= bare "--")
+            (set opts false)
+            (rd-pre? "--" bare)
+            (let [eq (string/find "=" bare)
+                  name (if eq (string/slice bare 0 eq) bare)
+                  attached (when eq (string/slice bare (+ eq 1)))]
+              (when (rd-member? (syntax :long-pattern) name) (set given true))
+              (def value
+                (cond
+                  (rd-member? (syntax :long-pair) name)
+                  (do (++ i) (take-next))
+                  (rd-member? (syntax :long-value) name)
+                  (if (not (nil? attached)) attached (take-next))
+                  nil))
+              (when (and value (rd-member? (syntax :long-file) name))
+                (array/push reads value)))
+            (do
+              (var k 1)
+              (var done false)
+              (while (and (not done) (< k (length bare)))
+                (def ch (string/slice bare k (+ k 1)))
+                (cond
+                  (rd-contains? (syntax :short-tail) ch)
+                  (set done true)
+                  (rd-contains? (syntax :short-value) ch)
+                  (do
+                    (when (rd-contains? (syntax :short-pattern) ch) (set given true))
+                    (def rest (string/slice bare (+ k 1)))
+                    (def value (if (= rest "") (take-next) rest))
+                    (when (and value (rd-contains? (syntax :short-file) ch))
+                      (array/push reads value))
+                    (set done true))
+                  nil)
+                (++ k)))))))
+    (unless given
+      (when (and (= head "yq")
+                 (> (length operands) 0)
+                 (rd-member? ["eval" "e" "eval-all" "ea"] (rd-unquote (first operands))))
+        (array/remove operands 0))
+      (def lone-file (and (= head "yq")
+                          (= (length operands) 1)
+                          (rd-contains? (rd-unquote (first operands)) "/")))
+      (when (and (> (length operands) 0) (not lone-file))
+        (array/remove operands 0)))
+    (each op operands (array/push reads op))
+    reads))
+
 # The words of a file-reader call that name what it reads. The place a
 # copy, an archive or `dd` writes to is left to the write checks.
 (defn- read-sources [head args]
-  (def out @[])
-  (var skip false)
-  (for i 0 (length args)
-    (def w (in args i))
-    (cond
-      skip (set skip false)
-      (rd-redirection? w) nil
-      (let [takes (case head
-                    "cp" (rd-member? ["-t" "--target-directory"] w)
-                    "install" (rd-member? ["-t" "--target-directory"] w)
-                    "rsync" (rd-member? ["-t" "--target-directory"] w)
-                    "scp" (rd-member? ["-t" "--target-directory"] w)
-                    "tar" (rd-member? ["-C" "--directory"] w)
-                    "sort" (rd-member? ["-o" "--output"] w)
-                    false)]
-        takes) (set skip true)
-      (let [write-opt (or (rd-pre? "--target-directory=" w)
-                          (rd-pre? "--directory=" w)
-                          (rd-pre? "--output=" w)
-                          (and (= head "dd") (not (rd-pre? "if=" w))))
-            after-redir (and (> i 0) (rd-redirection? (in args (- i 1))))]
-        (unless (or write-opt after-redir) (array/push out w)))))
-  (when (and (rd-member? ["cp" "install" "rsync" "scp"] head)
-             (not (find |(or (= $ "-t") (rd-pre? "--target-directory" $)) args)))
-    (var last-at nil)
-    (eachp [j w] out (unless (rd-pre? "-" w) (set last-at j)))
-    (when last-at (array/remove out last-at)))
-  (when (= head "zip")
-    (def first-at (find-index |(not (rd-pre? "-" $)) out))
-    (when first-at (array/remove out first-at)))
-  out)
+  (if-let [pat (pattern-reader-sources head args)]
+    pat
+    (do
+      (def out @[])
+      (var skip false)
+      (for i 0 (length args)
+        (def w (in args i))
+        (cond
+          skip (set skip false)
+          (rd-redirection? w) nil
+          (let [takes (case head
+                        "cp" (rd-member? ["-t" "--target-directory"] w)
+                        "install" (rd-member? ["-t" "--target-directory"] w)
+                        "rsync" (rd-member? ["-t" "--target-directory"] w)
+                        "scp" (rd-member? ["-t" "--target-directory"] w)
+                        "tar" (rd-member? ["-C" "--directory"] w)
+                        "sort" (rd-member? ["-o" "--output"] w)
+                        false)]
+            takes) (set skip true)
+          (let [write-opt (or (rd-pre? "--target-directory=" w)
+                              (rd-pre? "--directory=" w)
+                              (rd-pre? "--output=" w)
+                              (and (= head "dd") (not (rd-pre? "if=" w))))
+                after-redir (and (> i 0) (rd-redirection? (in args (- i 1))))]
+            (unless (or write-opt after-redir) (array/push out w)))))
+      (when (and (rd-member? ["cp" "install" "rsync" "scp"] head)
+                 (not (find |(or (= $ "-t") (rd-pre? "--target-directory" $)) args)))
+        (var last-at nil)
+        (eachp [j w] out (unless (rd-pre? "-" w) (set last-at j)))
+        (when last-at (array/remove out last-at)))
+      (when (= head "zip")
+        (def first-at (find-index |(not (rd-pre? "-" $)) out))
+        (when first-at (array/remove out first-at)))
+      out)))
 
 (defn- file-upload [v]
   (def body (first (string/split ";" v)))
@@ -213,8 +363,8 @@
 (defn- upload-files [head args]
   (def flags (if (= head "wget")
                ["--post-file" "--body-file"]
-               ["--upload-file" "-T" "-d" "--data" "--data-binary"
-                "--data-urlencode" "-F" "--form"]))
+               ["--upload-file" "-T" "-d" "--data" "--data-ascii" "--data-binary"
+                "--data-urlencode" "--json" "-F" "--form"]))
   (def out @[])
   (var i 0)
   (while (< i (length args))
@@ -230,7 +380,7 @@
       (do
         (if (= head "curl")
           (let [v (some |(when (rd-pre? $ a) (string/slice a (length $)))
-                        ["--data=" "--data-binary=" "--data-urlencode=" "--form=" "-d" "-F"])]
+                        ["--data=" "--data-ascii=" "--data-binary=" "--data-urlencode=" "--json=" "--form=" "-d" "-F"])]
             (cond
               (and (rd-pre? "-T" a) (> (length a) 2))
               (array/push out (rd-unquote (string/triml (string/slice a 2) "@")))
@@ -346,10 +496,16 @@
         (if (and before-ok after-ok) (set hit true) (set from (+ i 1))))))
   hit)
 
+(defn- mentions-config-curlrc? [low]
+  (and (rd-contains? low "curlrc")
+       (or (truthy? (find |(mention-at? low (string $ "/curlrc")) curlrc-dirs))
+           (and (rd-contains? low "xdg_config_home") (mention-at? low "curlrc")))))
+
 (defn- names-store? [low]
   (or (truthy? (find |(rd-contains? low $) read-credential-paths))
       (and (rd-contains? low "/proc/") (rd-contains? low "/environ"))
-      (truthy? (find |(mention-at? low $) read-credential-parts))))
+      (truthy? (find |(mention-at? low $) read-credential-parts))
+      (mentions-config-curlrc? low)))
 
 # `seats.toml` or `ljos.toml` under ~/.config/ljos named, and no other store.
 (defn- ljos-config-mention? [low]

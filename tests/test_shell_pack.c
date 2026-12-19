@@ -482,6 +482,10 @@ static void test_default_pack_law(void **state)
 	char *push_on_f[] = { "git", "push", "-on", "--force", "origin", "main", NULL };
 	char *push_oeq_f[] = { "git", "push", "-o=opt", "--force", "origin", "main", NULL };
 	char *push_dry_foeq_nodry[] = { "git", "push", "--dry-run", "-fo=opt", "--no-dry-run", "origin", "main", NULL };
+	char *grep_pat[] = { "grep", "-rn", ".netrc", "src/", NULL };
+	char *seats_lookalike[] = { "cat", "/home/u/x.netrc.d/.config/ljos/seats.toml", NULL };
+	char *grep_cred[] = { "grep", "x", "~/.netrc", NULL };
+	char *curlrc_cred[] = { "cat", "/home/u/.config/curlrc/.config/ljos/seats.toml", NULL };
 	char *rmt[] = { "rm", "-rf", "target/", NULL };
 	char *mkfs[] = { "mkfs.ext4", "-F", "disk.img", NULL };
 	char *force[] = { "git", "push", "--force", "origin", "main", NULL };
@@ -503,8 +507,17 @@ static void test_default_pack_law(void **state)
 	assert_int_equal(check_line(f, commit_pf, 5, NULL, 0), Decision_allow);
 	assert_int_equal(check_line(f, push_ov, 6, NULL, 0), Decision_allow);
 	assert_int_equal(check_line(f, push_dry, 6, NULL, 0), Decision_allow);
+	assert_int_equal(check_line(f, grep_pat, 4, NULL, 0), Decision_allow);
+	assert_int_equal(check_line(f, seats_lookalike, 2, NULL, 0), Decision_allow);
 	assert_int_equal(check_line(f, rmt, 3, NULL, 0), Decision_allow);
 	assert_int_equal(check_line(f, mkfs, 3, NULL, 0), Decision_allow);
+
+	assert_int_equal(check_line(f, grep_cred, 3, reason, sizeof(reason)),
+			 Decision_deny);
+	assert_non_null(strstr(reason, "reads-credential"));
+	assert_int_equal(check_line(f, curlrc_cred, 2, reason, sizeof(reason)),
+			 Decision_deny);
+	assert_non_null(strstr(reason, "reads-credential"));
 
 	assert_int_equal(check_line(f, force, 5, reason, sizeof(reason)),
 			 Decision_deny);
