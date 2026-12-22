@@ -48,6 +48,43 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  playground:
+    # The library's sources for wasm32, run on the fixtures in node, and the
+    # lint and type check of the site.
+    runs-on: ubuntu-latest
+    env:
+      EMSDK_VERSION: "4.0.9"
+      EMSDK_COMMIT: 3bcf1dcd01f040f370e10fe673a092d9ed79ebb5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            meson ninja-build pkg-config \
+            capnproto libcmocka-dev \
+            build-essential git
+      - name: Install emcc
+        run: |
+          set -euo pipefail
+          emsdk="${RUNNER_TEMP}/emsdk"
+          git clone --quiet https://github.com/emscripten-core/emsdk.git "${emsdk}"
+          git -C "${emsdk}" checkout --quiet "${EMSDK_COMMIT}"
+          "${emsdk}/emsdk" install "${EMSDK_VERSION}"
+          "${emsdk}/emsdk" activate "${EMSDK_VERSION}"
+          echo "${emsdk}/upstream/emscripten" >> "${GITHUB_PATH}"
+      - name: Configure
+        run: meson setup build -Dplayground=true -Dplayground_trace=true
+      - name: Compile
+        run: meson compile -C build
+      - name: Test
+        run: meson test -C build --print-errorlogs
+      - name: Check the site's sources
+        working-directory: playground/astro
+        run: |
+          npm ci
+          npm run check
+
   phronesis-sys:
     # The crate builds the vendored C with cargo alone: no meson, no capnp.
     strategy:
