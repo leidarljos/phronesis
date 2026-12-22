@@ -12,14 +12,14 @@ function shortCircuitWhy(events: TraceEvent[]): string | null {
     (e) =>
       e &&
       e.shortCircuit === true &&
-      (e.decision === "deny" || e.decision === 0 || typeof e.code === "number"),
+      (e.decision === "deny" || typeof e.code === "number"),
   );
   if (!sc) return null;
   const parts: string[] = ["shortCircuit"];
   if (sc.name) parts.push(String(sc.name));
   if (sc.phase) parts.push(String(sc.phase));
   if (typeof sc.code === "number") parts.push(`code=${sc.code}`);
-  if (sc.reason) parts.push(String(sc.reason));
+  if (sc.detail) parts.push(sc.detail);
   return parts.join(" · ");
 }
 
@@ -61,9 +61,8 @@ export function TraceView({ events, emptyHint, baseUrl }: Props) {
                 )}
                 {e.shortCircuit === true && <span class="sc-tag">shortCircuit</span>}
               </div>
-              {e.decision !== undefined && (
-                <div class="muted">decision={String(e.decision)}</div>
-              )}
+              {e.detail && <div class="muted">{e.detail}</div>}
+              {e.decision && <div class="muted">decision={e.decision}</div>}
               {Array.isArray(e.spans) && e.spans.length > 0 && (
                 <ul class="span-list">
                   {e.spans.map((s, j) => (

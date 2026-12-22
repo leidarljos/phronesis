@@ -14,7 +14,7 @@
     "id": "curl_sh_deny",
     "domain": "shell",
     "method": "checkShell",
-    "description": "curl + sh tokens in argv → shellRemoteExec (24).",
+    "description": "curl piped into sh → shellRemoteExec (24).",
     "file": "shell/curl_sh_deny.json",
     "expect": {
       "decision": 0,
@@ -36,7 +36,7 @@
     "id": "glpat_secret_deny",
     "domain": "shell",
     "method": "checkShell",
-    "description": "GitLab PAT-shaped material in argv (canary, not a real secret) -> shellSecretInArgv (27). Token intentionally too short for secrets:scan gitlab-pat regex.",
+    "description": "PAT-shaped substring in argv (canary for pack has-sub glpat-). Not a URL; not a live secret.",
     "file": "shell/glpat_secret_deny.json",
     "expect": {
       "decision": 0,
