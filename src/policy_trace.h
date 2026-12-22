@@ -3,7 +3,8 @@
  * Playground-only forensic TraceEvent ring (compile-gated).
  *
  * Product builds leave PHRONESIS_TRACE undefined: all macros are no-ops
- * and pd_trace_to_json returns NULL. Playground emcc sets -DPHRONESIS_TRACE=1.
+ * and pd_trace_to_json returns NULL. -Dplayground_trace=true defines it for
+ * the WebAssembly evaluator and for nothing else.
  */
 #ifndef PHRONESIS_POLICY_TRACE_H
 #define PHRONESIS_POLICY_TRACE_H
@@ -46,6 +47,9 @@ void pd_trace_set_code(int code);
 void pd_trace_set_decision(const char *decision);
 void pd_trace_set_short_circuit(int short_circuit);
 void pd_trace_commit(void);
+
+/** Cap'n Decision ordinal as the trace spells it: deny, allow or prompt. */
+const char *pd_trace_decision_name(int decision);
 
 /**
  * Serialize ring to a JSON array string (malloc). Caller frees.
