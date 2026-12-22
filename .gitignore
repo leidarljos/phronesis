@@ -34,11 +34,9 @@ credentials.json
 /subprojects/packagecache/
 /subprojects/.wraplock
 
-# Playground build trees (dist-wasm tracked for Pages; do not list it here)
-/playground/wasm/memfs/
-/playground/wasm/deps/
-/playground/wasm/gen/
+# Playground build trees (playground/wasm/build.sh fills dist-wasm)
 /build-playground/
+/playground/dist-wasm/
 /playground/astro/node_modules/
 /playground/astro/dist/
 # Copied by predev/prebuild (source of truth: dist-wasm + fixtures/)

@@ -6,6 +6,7 @@
 #   - export product Cap'n entries
 #   - NEEDED the Cap'n pure-C runtime (libcapnp_c)
 #   - not NEEDED a peer/socket host stack (nng, libuv, systemd, libcap)
+#   - not carry the playground's trace ring (-DPHRONESIS_TRACE)
 #
 # Visibility of other symbols is compile-time (gnu_symbol_visibility=hidden
 # + PHRONESIS_API). This script does not re-list internals.
@@ -77,4 +78,10 @@ need_export phronesis_check_shell
 need_export phronesis_check_seat
 need_export phronesis_check_audio
 
-echo "ok: $SO — Policyd Cap'n methods exported, libcapnp_c NEEDED, no peer host stack"
+# The ring names its pack function in read-only data, which strip keeps.
+if grep -qaF 'trace-span-argv' "$SO"; then
+	echo "error: $SO has the trace ring, which only the playground evaluator gets" >&2
+	exit 1
+fi
+
+echo "ok: $SO — Policyd Cap'n methods exported, libcapnp_c NEEDED, no peer host stack, no trace ring"

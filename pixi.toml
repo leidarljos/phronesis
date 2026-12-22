@@ -40,7 +40,7 @@ coverage = "bash scripts/coverage.sh"
 ci = { depends-on = ["build"] }
 
 
-# Playground WASM (emcc on PATH; run on rg.terra, not laptop). Multi-pack MEMFS seed.
+# Playground WASM. playground-wasm needs emcc on PATH; every playground task needs node.
 playground-wasm = "bash playground/wasm/build.sh"
 playground-smoke = { cmd = "node playground/scripts/wasm-smoke.mjs", depends-on = ["playground-wasm"] }
 playground-parity = "node playground/scripts/parity-node.mjs"

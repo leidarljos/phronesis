@@ -1,0 +1,1 @@
+`playground/wasm/build.sh` builds the evaluator again: its own source list missed `beneath.c`, so the module did not link. The script now runs the Meson build. The trace of a refusal names the pack that answered and the argv words its rule turned on, and the `curl_sh_deny` fixture has the pipe that `curl-pipe-shell` needs.

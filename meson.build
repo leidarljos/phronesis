@@ -44,29 +44,42 @@ inc = include_directories(
 # c-capnproto, so a build with no cmocka builds and installs everything
 # else (-Dtests=disabled skips them on purpose).
 cmocka_dep = dependency('cmocka', required: get_option('tests'))
+
+# The WebAssembly playground: playground/wasm/meson.build.
+playground = get_option('playground')
+if get_option('playground_trace') and not playground
+  error('playground_trace=true needs playground=true')
+endif
+
 # Cap'n C runtime: system pkg-config, else public wrap (HaoZeke/c-capnproto).
-capn_c_dep = dependency('c-capnproto', required: false)
-capnpc_c = find_program('capnpc-c', required: false)
-# The pinned wrap's capnpc-c types List(Text) as capn_ptr_list. The
-# 0.1 pkg-config capnpc-c types it as capn_ptr. The flag follows the
-# generator, which is what writes policy.capnp.h.
-capnpc_from_wrap = false
-if not capn_c_dep.found() or not capnpc_c.found()
+# The playground compiles the runtime for wasm32 from the wrap's sources, and
+# the generated schema code has to match them, so it takes both from the wrap.
+capn_from_wrap = playground
+capnpc_from_wrap = playground
+if not playground
+  capn_c_dep = dependency('c-capnproto', required: false)
+  capnpc_c = find_program('capnpc-c', required: false)
+  capn_from_wrap = not capn_c_dep.found()
+  capnpc_from_wrap = not capnpc_c.found()
+endif
+if capn_from_wrap or capnpc_from_wrap
   capn_sp = subproject(
     'c-capnproto',
     default_options: ['enable_tests=false', 'fuzz=false'],
   )
-  if not capn_c_dep.found()
+  if capn_from_wrap
     capn_c_dep = capn_sp.get_variable('libcapnp_dep')
   endif
-  if not capnpc_c.found()
+  if capnpc_from_wrap
     capnpc_c = capn_sp.get_variable('capnpc_c')
-    capnpc_from_wrap = true
   endif
   message('c-capnproto via wrap')
 else
   message('c-capnproto via pkg-config')
 endif
+# The pinned wrap's capnpc-c types List(Text) as capn_ptr_list. The
+# 0.1 pkg-config capnpc-c types it as capn_ptr. The flag follows the
+# generator, which is what writes policy.capnp.h.
 argv_is_list = capnpc_from_wrap
 if not argv_is_list and capn_c_dep.type_name() != 'internal'
   argv_is_list = cc.compiles(
@@ -196,7 +209,8 @@ janet_inc = include_directories('third_party/janet')
 # Prefer a local subproject/wrap for dogfood; otherwise system pkg-config.
 # Always forcing subproject() breaks when pkg-config already resolved the dep
 # (Meson cannot re-override it) and forces distros to ship a second copy.
-capnp_janet_sp = subproject('capnp-janet', required: false)
+# The playground needs the subproject: it compiles these sources for wasm32.
+capnp_janet_sp = subproject('capnp-janet', required: playground)
 if capnp_janet_sp.found()
   capnp_janet_dep = capnp_janet_sp.get_variable('capnp_janet_dep')
   capnp_janet_mod_src = capnp_janet_sp.get_variable('capnp_janet_mod_src')
@@ -223,7 +237,8 @@ else
   capnp_janet_mod_src = [mod_path]
 endif
 
-lib_srcs = files(
+# The policy core. The playground compiles the same list for wasm32.
+core_srcs = files(
   'src/paths.c',
   'src/action_log.c',
   'src/cgroup.c',
@@ -236,7 +251,8 @@ lib_srcs = files(
   'src/supervisor.c',
   'src/version.c',
   'src/capnp_api.c',
-) + [schema_gen] + capnp_janet_mod_src
+)
+lib_srcs = core_srcs + [schema_gen] + capnp_janet_mod_src
 
 # Host-owned Janet amalgamation (pack VM). capnp-janet stays external.
 janet_amalg = static_library(
@@ -454,13 +470,6 @@ if cmocka_dep.found()
   alias_target('tests', supervisor_test)
 endif
 
-# Playground WASM: playground/wasm/build.sh (direct emcc); not product CI graph.
-if get_option('playground')
-  message(
-    'playground=true: use bash playground/wasm/build.sh (direct emcc); '
-    + 'meson does not build wasm in the product graph',
-  )
-endif
-if get_option('playground_trace')
-  message('playground_trace=true: reserved; no product code paths change')
+if playground
+  subdir('playground/wasm')
 endif
