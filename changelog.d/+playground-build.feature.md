@@ -1,1 +1,0 @@
-`-Dplayground=true` builds the WebAssembly evaluator of `playground/` with `emcc`, from the library's own source list, and `meson test` then runs it on the fixtures in Node. `-Dplayground_trace=true` compiles in its trace ring. Until now both options only printed a message. The evaluator also loads the opt-in `seat.janet`, so the reasons 17, 18 and 19 can be reached in it.

@@ -2,6 +2,18 @@
 
 <!-- towncrier release notes start -->
 
+## 0.4.0 (2026-12-23)
+
+### Features
+
+- `-Dplayground=true` builds the WebAssembly evaluator of `playground/` with `emcc`, from the library's own source list, and `meson test` then runs it on the fixtures in Node. `-Dplayground_trace=true` compiles in its trace ring. Until now both options only printed a message. The evaluator also loads the opt-in `seat.janet`, so the reasons 17, 18 and 19 can be reached in it.
+
+### Fixes
+
+- `playground/wasm/build.sh` builds the evaluator again: its own source list missed `beneath.c`, so the module did not link. The script now runs the Meson build. The trace of a refusal names the pack that answered and the argv words its rule turned on, and the `curl_sh_deny` fixture has the pipe that `curl-pipe-shell` needs.
+- `policy/seat.janet` holds the whole default law again. The rules for credential reads (`reads-credential`, `credential-count`, `credential-mention`), whole trees (`mv-tree-outside`, `rsync-delete-outside`) and the seat's own files (`seat-guard-path`) were only in `policy/shell.janet`, so a host that loaded `seat.janet` alone let such a line run.
+
+
 ## 0.3.3 (2026-12-18)
 
 ### Fixes
