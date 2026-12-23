@@ -13,10 +13,10 @@ import { JanetEditor } from "./JanetEditor";
 const DEFAULT_PACK = "/policy/shell.janet";
 /**
  * Default multi-pack load/reload spec (matches embind PD_DEFAULT_PACK_SPEC).
- * Colon list: product entry + packs.d directory of optional extra packs.
+ * Colon list: product entry + opt-in seat law + packs.d directory of extra packs.
  * Host composition: deny > prompt > allow across packs that define shell-check.
  */
-const DEFAULT_PACK_SPEC = "/policy/shell.janet:/policy/packs.d";
+const DEFAULT_PACK_SPEC = "/policy/shell.janet:/policy/seat.janet:/policy/packs.d";
 
 export type PackEditorActions = {
   expand: () => void;
@@ -256,10 +256,12 @@ export function PackEditor({ disabled, onReloaded, onStatus, onActions }: Props)
             directories (e.g. <code>/policy/shell.janet:/policy/packs.d</code>). Each pack
             loads its own sealed env + sibling <code>lib/*.janet</code>. Composition is
             fail-closed: <strong>deny &gt; prompt &gt; allow</strong> across packs that
-            define <code>shell-check</code> / <code>audio-check</code>. Default MEMFS
-            seeds product <code>shell.janet</code> plus{" "}
-            <code>packs.d/extra-canary.janet</code> (denies argv containing{" "}
-            <code>multipack-demo</code>).
+            define <code>shell-check</code> / <code>audio-check</code>. The default list
+            is product <code>shell.janet</code>, <code>packs.d/extra-canary.janet</code>{" "}
+            (denies argv containing <code>multipack-demo</code>) and{" "}
+            <code>seat.janet</code>, the uv and pixi rules that an installed library loads
+            only when its own list names them. Take <code>seat.janet</code> out to see the
+            product default.
           </p>
         </div>
       </div>

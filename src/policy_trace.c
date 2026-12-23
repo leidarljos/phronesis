@@ -10,6 +10,7 @@ typedef int pd_trace_product_empty_tu;
 #else
 
 #include "janet.h"
+#include "phronesis/supervisor.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -191,6 +192,19 @@ void pd_trace_event(pd_trace_layer_t layer, pd_trace_phase_t phase,
 		pd_trace_set_decision(decision);
 	pd_trace_set_short_circuit(short_circuit);
 	pd_trace_commit();
+}
+
+const char *pd_trace_decision_name(int decision)
+{
+	switch (decision) {
+	case PHRONESIS_DECISION_ALLOW:
+		return "allow";
+	case PHRONESIS_DECISION_PROMPT:
+		return "prompt";
+	case PHRONESIS_DECISION_DENY:
+	default:
+		return "deny";
+	}
 }
 
 static int json_escape_append(char **buf, size_t *len, size_t *cap,

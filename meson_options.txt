@@ -25,20 +25,20 @@ option(
   description: 'Override path to policy.capnp + util.capnp (empty = schema/)',
 )
 
-# Playground WASM is built by playground/wasm/build.sh (direct emcc), not the
-# product default meson path. Options reserved/documented only.
+# The WebAssembly evaluator of playground/. It compiles the same sources as
+# the library with emcc, next to the native targets, and needs emcc and node.
 option(
   'playground',
   type: 'boolean',
   value: false,
-  description: 'Reserved: enable playground WASM targets (use build.sh for v1)',
+  description: 'Build the WebAssembly playground and run its checks in node',
 )
 
 option(
   'playground_trace',
   type: 'boolean',
   value: false,
-  description: 'Reserved: extra playground tracing (no product effect when false)',
+  description: 'Compile the trace ring into the playground (needs -Dplayground=true)',
 )
 
 # Absolute path to capnp-janet's janet_mod.c when using a system package.

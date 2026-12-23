@@ -45,7 +45,7 @@ mkdirSync(astroPublic, { recursive: true });
 let wasmOk = true;
 if (!existsSync(distWasm)) {
   console.warn(
-    `warn: missing ${distWasm} — build on rg.terra: bash playground/wasm/build.sh`,
+    `warn: missing ${distWasm} — build it with playground/wasm/build.sh`,
   );
   wasmOk = false;
 } else {

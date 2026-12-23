@@ -223,19 +223,29 @@ package) until that lock is rebuilt on conda-forge.
 
 ## Playground (WASM, multi-pack; not product)
 
-Interactive probe for Cap'n `checkShell` / path / seat / risk with bit-identical
-WASM TCB, optional TRACE, and the **same multi-pack load path as product**:
+Interactive probe for Cap'n `checkShell` / path / seat / risk. The evaluator is
+this library compiled for WebAssembly from the same source list, with an optional
+TRACE and the **same multi-pack load path as product**:
 
-- Default `PHRONESIS_JANET_PACK=/policy/shell.janet:/policy/packs.d`
+- Default `PHRONESIS_JANET_PACK=/policy/shell.janet:/policy/seat.janet:/policy/packs.d`
 - Composition deny > prompt > allow across packs that define the entry
 - Author mode reloads a colon list (not a single file only)
 
+A build leaves it out unless you ask for it. It needs `emcc` and Node 20 or later:
+
 ```bash
-# Prebuilt: playground/dist-wasm/ (parity/site need no emsdk)
+meson setup build -Dplayground=true -Dplayground_trace=true
+meson compile -C build
+meson test -C build        # also runs the evaluator on the fixtures in node
+```
+
+For the site, `playground/wasm/build.sh` runs that build and fills
+`playground/dist-wasm/`:
+
+```bash
+pixi run playground-wasm
 pixi run playground-parity
 pixi run playground-build
-# Full WASM rebuild: emcc on rg.terra only
-pixi run playground-wasm
 ```
 
 Details: [`playground/README.md`](playground/README.md).

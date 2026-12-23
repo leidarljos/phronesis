@@ -1107,7 +1107,7 @@ static int load_packs_from_spec(const char *spec, int require_absolute)
 		return -1;
 	unload_packs();
 	PD_TRACE_EVENT(PD_TRACE_LAYER_HOST, PD_TRACE_PHASE_ENTER, "multi-pack-load",
-		       spec, n, NULL, 0);
+		       spec, -1, NULL, 0);
 	for (i = 0; i < n; i++) {
 		if (load_one_pack(paths[i]) != 0) {
 			unload_packs();
@@ -1141,7 +1141,7 @@ static int load_packs_from_spec(const char *spec, int require_absolute)
 	pack_loaded = 1;
 	pack_failed = 0;
 	PD_TRACE_EVENT(PD_TRACE_LAYER_HOST, PD_TRACE_PHASE_GATE, "multi-pack-load",
-		       pack_spec_buf, npacks, NULL, 0);
+		       pack_spec_buf, -1, NULL, 0);
 	return 0;
 }
 
@@ -1694,6 +1694,9 @@ static void compose_pack_entry(const char *entry, int need_flag_shell,
 				0, PHRONESIS_REASON_PACK_BAD_RESULT, out, out_len);
 			return;
 		}
+		PD_TRACE_EVENT(PD_TRACE_LAYER_PACK, PD_TRACE_PHASE_DECIDE, entry,
+			       packs[i].path, code, pd_trace_decision_name(dec),
+			       dec == (int)PHRONESIS_DECISION_DENY);
 		rank = decision_rank(dec);
 		/* Deny short-circuit: first deny wins. */
 		if (dec == (int)PHRONESIS_DECISION_DENY) {

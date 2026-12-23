@@ -1,7 +1,7 @@
 # phronesis playground (WASM)
 
 Browser/Node playground for Cap'n policy checks against the product TCB sources.
-**Not** part of the product default CI / meson path.
+The default Meson build leaves it out; `-Dplayground=true` builds and tests it.
 
 **UI system:** [`DESIGN.md`](DESIGN.md) — dark forensic-tool chrome synthesized from
 [awesome-design-md](https://github.com/VoltAgent/awesome-design-md) patterns
@@ -17,21 +17,26 @@ product `PHRONESIS_JANET_PACK` and Cap'n `reloadShellPack`:
 | MEMFS path | Role |
 |------------|------|
 | `/policy/shell.janet` | Product entry (shell-check + audio-check) |
-| `/policy/lib/*.janet` | Pure helpers for the product entry |
+| `/policy/seat.janet` | Opt-in seat law (uv and pixi rules) |
+| `/policy/lib/*.janet` | Pure helpers for both entries |
 | `/policy/packs.d/*.janet` | Optional extra packs (seeded canary) |
 
-Default load: `/policy/shell.janet:/policy/packs.d`. Host composition is
-**deny > prompt > allow**. Author mode reloads the full colon list after MEMFS edits.
+Default load: `/policy/shell.janet:/policy/seat.janet:/policy/packs.d`. An
+installed library loads `shell.janet` alone, so the playground refuses more: take
+`seat.janet` out of the list in Author mode to see the product default. Host
+composition is **deny > prompt > allow**. Author mode reloads the full colon list
+after MEMFS edits.
 
-## Quick start (reviewers — no emcc)
+## Quick start
 
-Prebuilt WASM is committed under `playground/dist-wasm/`. You only need **Node 20+**
-(and optionally `pixi` for the product suite).
+Needs `emcc` and **Node 20+** besides what the library needs, see [Build](#build).
 
 ```bash
 # from this repo root
+bash playground/wasm/build.sh
+# → playground/dist-wasm/phronesis-playground.{js,wasm,data}
 
-# 1) Node smoke (no browser)
+# 1) Node checks (no browser)
 node playground/scripts/wasm-smoke.mjs
 # expect: OK checkShell allow code=20
 
@@ -57,9 +62,8 @@ Or from repo root: `pixi run playground-dev` (runs `npm ci` + `astro dev` under
 
 ### JavaScript quality (Astro / TypeScript)
 
-There is **no** product-meson gate for the playground UI. Local and continuous
-integration use **Biome** (lint + format) and **`tsc --noEmit`** on
-`playground/astro` + `playground/scripts`:
+Meson does not build or check the playground UI. **Biome** (lint + format) and
+**`tsc --noEmit`** cover `playground/astro` + `playground/scripts`:
 
 ```bash
 # from this repo root
@@ -74,9 +78,8 @@ cd playground/astro && npm ci && npm run check
 | `npm run typecheck` | `tsc --noEmit` (strict) |
 | `npm run check` | lint + typecheck |
 
-Job **`playground:check`** runs the same on playground path changes. Astro
-`.astro` pages are out of Biome’s TypeScript scope (frontmatter false positives);
-`tsc` covers the island components.
+CI job `playground` runs `npm run check`. Astro `.astro` pages are out of Biome’s
+TypeScript scope (frontmatter false positives); `tsc` covers the island components.
 
 ### Static site (Pages-shaped, optional)
 
@@ -91,67 +94,41 @@ python3 -m http.server 8765 --directory playground/astro/dist
 # open http://127.0.0.1:8765/play/
 ```
 
-### Product suite (optional, heavy — use a builder host)
+## Build
 
 ```bash
-pixi install --locked
-pixi run test
-# product cmocka must stay green; playground options default off
+meson setup build -Dplayground=true -Dplayground_trace=true
+meson compile -C build
+meson test -C build --print-errorlogs
 ```
 
-### Rebuild WASM (only if you change TCB / packs)
+`wasm/meson.build` compiles the library's own source list, the same generated
+schema code, both wraps and the Janet amalgamation with `emcc`, next to the native
+targets, and packs the MEMFS files. The page and the library cannot differ in their
+sources.
 
-Requires **emcc** (typically on `rg.terra`, not a laptop). See
-[Build path](#build-path-v1-direct-emcc) below, then commit updated
-`playground/dist-wasm/` if you intend Pages/CI to use the new binary.
+| Option (default `false`) | Effect |
+|--------------------------|--------|
+| `playground` | `build/playground/wasm/phronesis-playground.{js,wasm,data}`; tests `playground_smoke`, `playground_parity`, `playground_no_trace` |
+| `playground_trace` | Compiles the TRACE ring in (`-DPHRONESIS_TRACE=1`) and packs `wasm/trace-spans.janet`, which marks the argv words a refusal turned on; test `playground_trace` in place of `playground_no_trace` |
 
-## Build path (v1): direct `emcc`
+`playground_trace` without `playground` is an error. With `playground` the build
+takes c-capnproto from the wrap even when pkg-config has one, because it compiles
+those sources for wasm32. The library itself never gets the TRACE ring;
+`scripts/check_shared_link.sh` checks that.
 
-Meson cross-file exists at `wasm/meson-cross-emscripten.ini` for later use.
-v1 builds with a single script that compiles product C + deps with Emscripten:
+`playground/wasm/build.sh` runs this build in `build-playground/` with both options
+and copies the files to `playground/dist-wasm/` (not tracked), where the site and the
+Node scripts look for them. `PHRONESIS_PLAYGROUND_DIST` names another directory for
+the scripts.
 
-```text
-playground/wasm/build.sh
-  → gen Cap'n C (host capnpc-c)
-  → seed MEMFS (policy pack, /ws/ok.py, agent slot, /pd-state, /pd-runtime)
-  → emcc link → playground/dist-wasm/phronesis-playground.{js,wasm,data}
-```
-
-### Why direct emcc
-
-- Product `meson.build` expects host `c-capnproto`, cmocka, threads, shared `.so`.
-- Playground needs wasm32, MEMFS preload, KEEPALIVE exports, no cmocka.
-- One `emcc` line is less fragile than dual-target meson for this smoke.
-
-### Prerequisites (build host: **rg.terra**)
-
-1. Product pixi env (host `capnp` / `capnpc-c` / compilers for fixture export):
-   ```bash
-   pixi install --locked
-   eval "$(pixi shell-hook)"
-   ```
-2. Emscripten (`emcc` on `PATH`), e.g.:
-   ```bash
-   # emsdk
-   git clone https://github.com/emscripten-core/emsdk.git ~/emsdk
-   ~/emsdk/emsdk install latest
-   ~/emsdk/emsdk activate latest
-   source ~/emsdk/emsdk_env.sh
-
-   # or conda-forge via a side env
-   pixi global install emscripten   # if available for platform
-   ```
-3. Node (smoke only): system node or pixi `nodejs`.
-4. Network once: build clones `HaoZeke/c-capnproto` into `playground/wasm/deps/`
-   (gitignored). Override with `CAPN_C_SRC=/path/to/c-capnproto`.
-
-### Build
+`emcc` has to be on `PATH`. CI uses emsdk 4.0.9:
 
 ```bash
-bash playground/wasm/build.sh
-# → playground/dist-wasm/phronesis-playground.js
-# → playground/dist-wasm/phronesis-playground.wasm
-# → playground/dist-wasm/phronesis-playground.data  (MEMFS preload)
+git clone https://github.com/emscripten-core/emsdk.git
+emsdk/emsdk install 4.0.9
+emsdk/emsdk activate 4.0.9
+source emsdk/emsdk_env.sh
 ```
 
 ### Smoke
@@ -162,6 +139,7 @@ node playground/scripts/wasm-smoke.mjs
 
 node playground/scripts/wasm-smoke.mjs --expect-trace
 # stdout: OK checkShell deny code=24 trace_events=N spans+shortCircuit
+#         OK trace ring: last 64 events, 8 spans, text survives
 ```
 
 Smoke flow (default):
@@ -171,40 +149,40 @@ Smoke flow (default):
 3. Agent workspace `/ws` from seeded slot file (no `fork`/`start`).
 4. Cap'n `ShellCheck` fixture: `["uv","run","--script","ok.py"]`, cwd `/ws`.
 5. Expect `Decision.allow` (1) and `PolicyReason.shellExecAllow` (20).
+6. No built file contains the path of the checkout.
 
-`--expect-trace` uses `shell_check_curl_sh.bin` (`curl` + `sh` tokens), expects
-deny code 24, and asserts `pd_take_trace_json` yields a non-empty TraceEvent
-array with argv spans and `shortCircuit` on the deny path.
+`--expect-trace` uses `shell_check_curl_sh.bin` (`curl URL | sh`), expects deny
+code 24, and asserts the TRACE events of the refusal: the rule with the argv words it
+turned on, and the pack whose answer ended the check. It then loads a pack that
+records more events than the ring holds. `--expect-no-trace` asserts that the module
+has no ring.
 
 ### Fixture catalog + parity
 
 JSON fixtures under `playground/fixtures/{shell,path,seat,risk}/` mirror
 cmocka cases (`test_shell_pack`, path/seat/risk policy). Schema:
 `playground/fixtures/schema.json`. Cap'n request bytes are built by
-`playground/scripts/capnp-encode.mjs` (optional golden `bin` per fixture).
+`playground/scripts/capnp-encode.mjs`. A fixture with a golden `bin` also runs the
+bytes the C library wrote for the same request.
 
 ```bash
-# After dist-wasm exists (build on rg.terra, rsync back if needed):
-node playground/scripts/parity-node.mjs
+node playground/scripts/parity-node.mjs   # or: pixi run playground-parity
 # stdout: parity OK N fixtures
-
-pixi run playground-parity   # same, no emcc
 ```
 
-Parity fails the process if any fixture's `decision`+`code` drifts. Shared
-GitLab runners do not ship emsdk: jobs `playground:wasm` (manual,
-`allow_failure`) and `playground:parity` (`allow_failure` until artifacts
-exist) document the terra build path. Product `pixi run test` is unchanged.
+Parity fails the process if any fixture's `decision`+`code` drifts. The Meson test
+`playground_parity` is the same script, and CI job `playground` runs it.
 
 ### MEMFS layout (preload root `/`)
 
 | Path | Purpose |
 |------|---------|
-| `/policy/shell.janet` + `/policy/lib/*.janet` | Product shell pack |
-| `/ws/ok.py` | PEP 723 script for path probes |
-| `/pd-state/…` | Supervisor state (not `/tmp`) |
-| `/pd-runtime/agents/<id>.slot` | Agent with workspace `/ws` |
-| `PHRONESIS_JANET_PACK` | Default `/policy/shell.janet:/policy/packs.d` |
+| `/policy/shell.janet`, `/policy/seat.janet`, `/policy/lib/*.janet` | The packs as they are installed |
+| `/policy/packs.d/extra-canary.janet` | Extra pack, from `wasm/seed/` |
+| `/ws/ok.py`, `/ws/bare.py` | Script with and without PEP 723 for path probes |
+| `/pd-state/…` | Supervisor state (not `/tmp`), created on open |
+| `/pd-runtime/agents/<id>.slot` | Agent with workspace `/ws`, from `wasm/seed/` |
+| `PHRONESIS_JANET_PACK` | Default `/policy/shell.janet:/policy/seat.janet:/policy/packs.d` |
 | `PHRONESIS_PACK_ROOT` | `/policy` |
 | `PHRONESIS_DEV_PACK` | `1` |
 
@@ -225,24 +203,7 @@ exist) document the terra build path. Product `pixi run test` is unchanged.
 | `pd_take_trace_json` | Malloc JSON array of TraceEvents; clears ring; free with `pd_free` |
 | `pd_free` | Free malloc'd out buffers |
 
-Playground `build.sh` always sets `-DPHRONESIS_TRACE=1`. Product meson never
-does; product `.so` has no TRACE dynamic exports.
-
-### Meson options (product tree)
-
-```text
--Dplayground=false          # default; product CI stays host .so + cmocka
--Dplayground_trace=false    # reserved for extra playground logging
-```
-
-These do **not** change the default build. Direct emcc does not require them.
-
-### Product regression
-
-```bash
-pixi install --locked
-pixi run test   # cmocka green; no playground flags
-```
+A build without `playground_trace` returns NULL from `pd_take_trace_json`.
 
 ## Astro site (Probe / Author UI)
 
@@ -263,10 +224,9 @@ Three-pane island under `playground/astro/` (Astro 5 + Preact):
 dynamic-import `public/wasm/phronesis-playground.js` (copied from
 `playground/dist-wasm` by `copy-wasm-assets.mjs` on `predev` / `prebuild`).
 
-### Base path (GitLab Pages)
+### Base path
 
-Default local `base` is `/phronesis/`. CI derives `PUBLIC_BASE` from
-`CI_PAGES_URL` so nested-group path Pages and unique-domain Pages both work.
+Default `base` is `/phronesis/`, so the site can live below a group's Pages host.
 Override:
 
 ```bash
@@ -283,11 +243,10 @@ members** (API: `pages_access_level=private`).
 |---------|--------|
 | Pages access | **Only project members** |
 | Public custom domain | **Do not** attach one for the playground |
-| CI job | `pages` (stage `deploy`) → artifact `public/` on **every** default-branch pipeline |
-| Live URL | GitLab `CI_PAGES_URL` + `/play/` (also in the `pages` job log as `PAGES_URL=…`) |
+| Live URL | GitLab `CI_PAGES_URL` + `/play/` |
 
 **UI:** Settings → General → Visibility → Pages → *Only project members*.  
-**Deploy UI:** Deploy → Pages (shows the site URL after the first green `pages` job).
+**Deploy UI:** Deploy → Pages (shows the site URL after the first deployment).
 
 **Checklist / API assert:**
 
@@ -296,32 +255,18 @@ bash playground/scripts/assert-pages-private.sh          # print checklist
 bash playground/scripts/assert-pages-private.sh --check  # glab / token API
 ```
 
-#### CI publish path
+#### Publish path
 
-Job `pages` needs `playground/dist-wasm` (for a working `/play` evaluator),
-then runs `playground/scripts/build-site.sh` and copies `playground/astro/dist`
-to `public/` for GitLab Pages.
-
-Shared runners **lack emsdk**. Honest options:
-
-1. Run manual job `playground:wasm` on an **emsdk-capable** image so artifacts
-   flow into `pages` via `needs` (optional until that image exists).
-2. Build on **rg.terra** (`pixi run playground-wasm`), ensure
-   `playground/dist-wasm/` is present for the pipeline (artifact from wasm job
-   or tree), then re-run `pages` (manual rule on default branch).
-
-`pages` **fails closed** if `dist-wasm` is incomplete — it will not publish an
-HTML-only shell that pretends the evaluator works. `playground:parity` remains
-soft (`allow_failure`) until emsdk runners are default.
-
-`needs`: optional `playground:wasm` (artifacts) + optional `playground:parity`.
-Rules: **manual** on default branch (after dist-wasm exists); optional path-filtered
-entry when playground files change. Script still fails closed without WASM.
+The workflow in `.github/` builds and checks the evaluator and does not publish the
+site. A job that does runs `playground/wasm/build.sh`, then
+`playground/scripts/build-site.sh`, and hands `playground/astro/dist` to Pages as
+`public/`. `build-site.sh` only warns when `playground/dist-wasm` is missing, so the
+job has to build the evaluator first: without it `/play` cannot load one.
 
 ### Build site (no emcc)
 
 ```bash
-# Required for a full evaluator site: dist-wasm (from rg.terra build)
+# Required for a working /play: the output of playground/wasm/build.sh
 ls playground/dist-wasm/phronesis-playground.{js,wasm,data}
 
 cd playground/astro

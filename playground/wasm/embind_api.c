@@ -19,11 +19,12 @@
 #endif
 
 /*
- * Default multi-pack spec under MEMFS (seeded by memfs_seed.sh).
- * Colon list: product entry + packs.d directory (sorted top-level *.janet).
+ * Packs of the module's file system that are loaded unless the page names
+ * others: the default law, the opt-in seat law, and the packs.d directory.
  * Same shape as PHRONESIS_JANET_PACK / reloadShellPack on the host.
  */
-#define PD_DEFAULT_PACK_SPEC "/policy/shell.janet:/policy/packs.d"
+#define PD_DEFAULT_PACK_SPEC \
+	"/policy/shell.janet:/policy/seat.janet:/policy/packs.d"
 
 EMSCRIPTEN_KEEPALIVE
 phronesis_supervisor_t *pd_supervisor_open(const char *state, const char *runtime)

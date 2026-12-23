@@ -45,9 +45,8 @@ cat <<'EOF'
    Package path (base) is enough: /phronesis/ under the group Pages host.
    Custom domains that make the site world-readable defeat members-only.
 
-3. CI job `pages` publishes public/ from playground/astro/dist after
-   playground/scripts/build-site.sh. It needs playground/dist-wasm artifacts
-   (from playground:wasm on emsdk, or rg.terra: pixi run playground-wasm).
+3. A job that publishes hands playground/astro/dist to Pages as public/, after
+   playground/wasm/build.sh (needs emcc) and playground/scripts/build-site.sh.
 
 4. Confirm after deploy (as a non-member / private window):
    - Unauthenticated GET of the Pages URL returns 401/403/login, not 200 HTML.

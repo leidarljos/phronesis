@@ -1,6 +1,6 @@
 /**
  * Lazy WASM loader + Cap'n check helpers for the playground island.
- * Mirrors playground/scripts/parity-node.mjs cwrap usage.
+ * playground/scripts/evaluator.mjs is the same for Node.
  */
 
 import { type EncodeRequest, encodeFixtureRequest, type MethodName } from "./capnp-codec";
@@ -36,15 +36,17 @@ export type TraceSpan = {
   role?: string;
 };
 
+/** One event as pd_trace_to_json in src/policy_trace.c writes it. */
 export type TraceEvent = {
   seq?: number;
+  layer?: string;
   phase?: string;
   name?: string;
-  decision?: string | number;
-  code?: number;
+  detail?: string;
+  decision?: string | null;
+  code?: number | null;
   shortCircuit?: boolean;
   spans?: TraceSpan[];
-  reason?: string;
   [k: string]: unknown;
 };
 
@@ -242,7 +244,7 @@ export async function runCheck(
     throw new Error(`method ${method} has no WASM export (stub?)`);
   }
   if (!hasExport(Module, exportName)) {
-    throw new Error(`export ${exportName} missing — rebuild playground WASM on rg.terra`);
+    throw new Error(`export ${exportName} missing — rebuild: playground/wasm/build.sh`);
   }
 
   seedMemfs(Module, memfs);

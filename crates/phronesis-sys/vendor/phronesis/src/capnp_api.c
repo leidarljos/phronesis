@@ -373,21 +373,6 @@ void phronesis_check_path(phronesis_supervisor_t *sup, const uint8_t *in,
 	emit_decision(&pr, agent, NULL, out, out_len);
 }
 
-#ifdef PHRONESIS_TRACE
-static const char *decision_str(phronesis_decision_t d)
-{
-	switch (d) {
-	case PHRONESIS_DECISION_ALLOW:
-		return "allow";
-	case PHRONESIS_DECISION_PROMPT:
-		return "prompt";
-	case PHRONESIS_DECISION_DENY:
-	default:
-		return "deny";
-	}
-}
-#endif
-
 void phronesis_check_shell(phronesis_supervisor_t *sup, const uint8_t *in,
 			      size_t in_len, uint8_t **out, size_t *out_len)
 {
@@ -402,6 +387,8 @@ void phronesis_check_shell(phronesis_supervisor_t *sup, const uint8_t *in,
 	size_t cl;
 
 	memset(&agent, 0, sizeof(agent));
+	PD_TRACE_EVENT(PD_TRACE_LAYER_HOST, PD_TRACE_PHASE_ENTER, "checkShell",
+		       "phronesis_check_shell", -1, NULL, 0);
 	{
 		int in_rc = open_in(in, in_len, &c);
 
@@ -445,11 +432,10 @@ void phronesis_check_shell(phronesis_supervisor_t *sup, const uint8_t *in,
 	(void)phronesis_policy_eval(ws, "shell", "exec", cwd[0] ? cwd : NULL, &pr);
 	if (pr.decision != PHRONESIS_DECISION_ALLOW) {
 		capn_free(&c);
-#ifdef PHRONESIS_TRACE
 		PD_TRACE_EVENT(PD_TRACE_LAYER_HOST, PD_TRACE_PHASE_DECIDE,
 			       "checkShell/path-plane", "path plane short-circuit",
-			       (int)pr.code, decision_str(pr.decision), 1);
-#endif
+			       (int)pr.code, pd_trace_decision_name(pr.decision),
+			       1);
 		emit_decision(&pr, agent, NULL, out, out_len);
 		return;
 	}
