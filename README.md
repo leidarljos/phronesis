@@ -41,7 +41,11 @@ shared libraries, so an embedder can link with no runtime path.
 `policy/shell.janet` is the default law: privilege, a download or decoded
 script handed to a shell, raw disks, setuid and sweeping recursive modes,
 recursive deletes and `find -delete` outside `/tmp`, git calls that drop
-work, and secrets in argv. It matches ljos-policyd's built-in table, the
+work, a read or an upload of a credential store, a whole tree moved or
+mirrored away outside the work tree, and secrets in argv. An inline
+program that names a credential store gives `prompt`, and a write onto a
+file the seat keeps for itself is allowed with a reason that starts with
+`warn:`. It matches ljos-policyd's built-in table, the
 allowances included: a lease push onto a branch other than `main`,
 `master` or `develop`, a recursive delete of a build output
 directory in the tree (`target`, `node_modules`, `build`, ...) or of a
@@ -106,7 +110,7 @@ phronesis_check_shell(sup, shell_msg, shell_len, &out, &out_len);
 | checkSeat | publishRun / readRun / listRuns / listEvents **and** agent slot is running | null AgentId → deny (`invalidMessage`); unknown / non-running slot → deny (`toolsDefaultDeny`); unknown action → deny |
 | checkModel | agent slot is running | null AgentId → deny (`invalidMessage`); unknown / non-running slot → deny (`toolsDefaultDeny`) |
 | checkPath | read/write under workspace | outside → deny; sensitive path (including delete/exec) → deny; other delete → prompt |
-| checkShell | cwd under workspace; content pack: python via uv+PEP723; deny sudo/curl\|sh/banned PMs/dangerous git | bare python / missing PEP 723 / danger runners → deny |
+| checkShell | cwd under workspace **and** no rule of a loaded pack answers | a rule of the default law (see [Packs](#packs)) → deny or prompt. Bare python, `python -c`, a missing PEP 723 block and package managers other than pixi → deny, only with the opt-in `policy/seat.janet` |
 | checkRisk | — | secretExport → deny; other risk → prompt |
 | checkAudio | `PHRONESIS_AUDIO_ALLOW` fixture (all `AudioAction`; CI/dogfood only — leave unset in production) | product pack (`audio-check`): micOpen/alwaysListen/networkStt/inject **deny**; listenArm **prompt**; unknown **deny**. Host: `DENY_ALL` wins over fixture. No PCM. meta #97 |
 
@@ -138,8 +142,7 @@ pixi install --locked
 pixi run env-info
 pixi run test                 # meson compile + cmocka (incl. Cap'n FFI)
 pixi run coverage             # Meson -Db_coverage + gcovr → coverage-out/
-# CI: coverage:pixi job runs the same `pixi run coverage` and requires
-# coverage-out/coverage.xml + coverage.txt (no optional path).
+                              # (coverage.txt and coverage.xml)
 ```
 
 Do **not** hand-edit `pixi.lock`. Refresh with `pixi lock` on a builder that has network.
@@ -175,10 +178,10 @@ plus `schema/SCHEMA_PIN`, `policy.capnp`, and `util.capnp` on every run. Pushes
 to `main` refresh the `snapshot` pre-release. A tag `vX.Y.Z` that matches
 `VERSION` publishes a versioned GitHub release.
 
-Job **`mutation:mull`**: Ubuntu 24.04, system Clang + Mull, pixi for deps only
-(`CC=/usr/bin/clang-19`). Path-triggered on policy/Cap'n changes and on
-schedules. Prints the IDE survivor list at the end of the job log; full report
-under artifact `build-mull/mull-report/`.
+Job **`playground`** builds the WebAssembly evaluator with `emcc`, runs it on the
+fixtures in Node, and checks the sources of the site. Job **`phronesis-sys`**
+tests the crate on Linux and macOS. Coverage and mutation testing have no job;
+run them as above.
 
 
 ## Layout law
