@@ -40,18 +40,28 @@ shared libraries, so an embedder can link with no runtime path.
 
 `policy/shell.janet` is the default law: privilege, a download or decoded
 script handed to a shell, raw disks, setuid and sweeping recursive modes,
-recursive deletes and `find -delete` outside `/tmp`, git calls that drop
-work, a read or an upload of a credential store, a whole tree moved or
-mirrored away outside the work tree, and secrets in argv. An inline
-program that names a credential store gives `prompt`, and a write onto a
-file the seat keeps for itself is allowed with a reason that starts with
-`warn:`. It matches ljos-policyd's built-in table, the
-allowances included: a lease push onto a branch other than `main`,
-`master` or `develop`, a recursive delete of a build output
+recursive deletes outside `/tmp`, a `find -delete` outside `/tmp` and the
+work tree, git calls that drop work, a read or an upload of a credential
+store, a whole tree moved or mirrored away outside the work tree, and
+secrets in argv. An inline program that names a credential store gives
+`prompt`.
+
+Some lines run, with a reason that starts with `warn:`: a write onto a
+file the seat keeps for itself, a lease push onto a branch other than
+`main`, `master` or `develop`, a `find -delete` inside the work tree or
+under `/tmp`, a delete that takes its names from another command, a
+dropped stash entry, and a download piped into Python.
+
+These run without a warning: a recursive delete of a build output
 directory in the tree (`target`, `node_modules`, `build`, ...) or of a
 top-level scratch directory (`tmp`, `.tmp`, `temp`), a `find -delete` of
 files a tool writes again (`*.pyc`, `.DS_Store`, `*.o`, ...) inside the
 tree, and `mkfs` or `dd` on an image file.
+
+ljos-policyd asks its built-in table before this law, and both use the
+same rule names. The table has no rule for a setuid or setgid mode, a
+sweeping recursive `chmod` or `chown`, or `git reflog expire`. This law
+refuses them.
 
 `policy/seat.janet` is opt-in. It adds a seat's package and Python rules to
 the default law: Python runs through `uv run` with PEP 723 metadata, no

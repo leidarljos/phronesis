@@ -364,8 +364,9 @@ static void test_shell_danger_warns(void **state)
 }
 
 /*
- * shell-danger-deny matches ljos-policyd's built-in table: each line names
- * the token the table refuses it with, or NULL where both allow it.
+ * Each line names the token shell-danger-deny refuses it with, or NULL where
+ * it does not. The tokens are those of ljos-policyd's built-in table, which
+ * lacks chmod-setuid, recursive-chmod-chown and git-reflog-expire.
  */
 static void test_shell_danger_mirrors_table(void **state)
 {

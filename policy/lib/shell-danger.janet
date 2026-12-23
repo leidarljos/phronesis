@@ -2,11 +2,12 @@
 # disks, modes, recursive deletes and git calls that drop work.
 # Loaded with other policy/lib/*.janet before the pack entry.
 #
-# These rules match ljos-policyd's built-in table rule for rule, so a host
-# that runs the table and then this pack gets one law, not two. A host
-# hands a line here as written and each command it runs (past env, sh -c
-# and the like) as its own argv; the rules below judge each command of a
-# line by its own words.
+# The rule ids are those of ljos-policyd's built-in table, so a host that
+# runs the table and then this pack names a rule one way. The table has no
+# chmod-setuid, recursive-chmod-chown or git-reflog-expire. A host hands a
+# line here as written and each command it runs (past env, sh -c and the
+# like) as its own argv; the rules below judge each command of a line by
+# its own words.
 
 (def- fetchers ["curl" "wget" "fetch"])
 (def- shells ["sh" "bash" "zsh" "dash" "ksh" "fish"])
