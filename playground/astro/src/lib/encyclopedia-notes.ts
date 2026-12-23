@@ -75,7 +75,7 @@ export const ENCYCLOPEDIA_NOTES: Record<number, EncyclopediaNote> = {
       "Deny bare python / .py argv that does not go through uv run (+ PEP 723 when a script path is present).",
     body: [
       "Seat law, opt-in: if argv touches a python interpreter or a .py path, policy/seat.janet requires uv … run, and bare python3 script.py fails with this code. The default law of policy/shell.janet has no such rule. The playground loads both.",
-      "Helpers live in policy/lib/python-law.janet (touches-python?, uv-run?). seat.janet applies the deny after the danger, secret and package gates; pip install, poetry and the other package managers get shellDangerousRunner (23) there.",
+      "Helpers live in policy/lib/python-law.janet (touches-python?, uv-run?). seat.janet applies the deny after the default law (danger, credential reads, whole trees, secrets) and its package gate; pip install, poetry and the other package managers get shellDangerousRunner (23) there.",
       "Related: pythonDashCDenied (18) for python -c; pythonMissingPep723 (19) when a .py path lacks a PEP 723 script block in PathProbe head.",
     ],
     sources: [

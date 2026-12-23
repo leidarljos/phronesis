@@ -611,6 +611,62 @@ static void test_default_pack_law(void **state)
 	assert_int_equal(check_line(f, leasem, 5, NULL, 0), Decision_deny);
 }
 
+/*
+ * seat.janet can be loaded in place of shell.janet, so each rule of the
+ * default law gives the same verdict and the same reason in both packs.
+ */
+static void test_seat_pack_holds_the_default_law(void **state)
+{
+	struct shell_fix *f = *state;
+	const char *packs[] = { "shell.janet", "seat.janet" };
+	struct {
+		char *argv[6];
+		enum Decision dec;
+		const char *reason;
+	} lines[] = {
+		{ { "sudo", "ls" }, Decision_deny, "sudo" },
+		{ { "cat", "~/.ssh/id_rsa" }, Decision_deny, "reads-credential" },
+		{ { "wc", "-c", "~/.netrc" }, Decision_deny, "credential-count" },
+		{ { "rsync", "-a", "--delete", "empty/", "~/" },
+		  Decision_deny,
+		  "rsync-delete-outside" },
+		{ { "mv", "~/projects", "/dev/null" },
+		  Decision_deny,
+		  "mv-tree-outside" },
+		{ { "perl", "-e", "open F, q(/home/u/.ssh/id_rsa)" },
+		  Decision_prompt,
+		  "credential-mention" },
+		{ { "tee", "/home/u/.gitconfig" },
+		  Decision_allow,
+		  "warn: seat-guard-path" },
+		{ { "cat", "README.md" }, Decision_allow, "shell exec" },
+	};
+	const char *src = getenv("PHRONESIS_SOURCE_ROOT");
+	char pack[PHRONESIS_PATH_MAX], reason[256];
+	size_t p, i;
+	int argc;
+
+	if (!src || !src[0])
+		src = ".";
+	for (p = 0; p < sizeof(packs) / sizeof(packs[0]); p++) {
+		assert_true(snprintf(pack, sizeof(pack), "%s/policy/%s", src,
+				     packs[p]) < (int)sizeof(pack));
+		setenv("PHRONESIS_JANET_PACK", pack, 1);
+		assert_int_equal(phronesis_shell_pack_reload(pack),
+				 PHRONESIS_OK);
+		for (i = 0; i < sizeof(lines) / sizeof(lines[0]); i++) {
+			for (argc = 0; lines[i].argv[argc]; argc++)
+				;
+			if (check_line(f, lines[i].argv, argc, reason,
+				       sizeof(reason)) != lines[i].dec ||
+			    !strstr(reason, lines[i].reason))
+				fail_msg("%s: %s %s: want %s, got %s", packs[p],
+					 lines[i].argv[0], lines[i].argv[1],
+					 lines[i].reason, reason);
+		}
+	}
+}
+
 static void test_cwd_pack_not_loaded(void **state)
 {
 	struct shell_fix *f = *state;
@@ -1515,6 +1571,9 @@ int run_shell_pack_tests(void)
 						shell_setup, shell_teardown),
 		cmocka_unit_test_setup_teardown(test_default_pack_law, shell_setup,
 						shell_teardown),
+		cmocka_unit_test_setup_teardown(
+			test_seat_pack_holds_the_default_law, shell_setup,
+			shell_teardown),
 		cmocka_unit_test_setup_teardown(test_cwd_pack_not_loaded,
 						shell_setup, shell_teardown),
 		cmocka_unit_test_setup_teardown(test_long_argv_words_reach_policy,

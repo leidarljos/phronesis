@@ -1,0 +1,1 @@
+`policy/seat.janet` holds the whole default law again. The rules for credential reads (`reads-credential`, `credential-count`, `credential-mention`), whole trees (`mv-tree-outside`, `rsync-delete-outside`) and the seat's own files (`seat-guard-path`) were only in `policy/shell.janet`, so a host that loaded `seat.janet` alone let such a line run.
