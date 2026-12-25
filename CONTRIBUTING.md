@@ -34,11 +34,8 @@ the vendored header stay on `VERSION` and `API_VERSION`:
 ./scripts/check-version.sh
 ```
 
-Workflow actions are pinned to full commit SHAs:
-
-```console
-python3 scripts/check_workflow_pins.py
-```
+Workflow actions are pinned to full commit SHAs.
+The workflow `policy.yml` checks the pins.
 
 ## Changelog
 
