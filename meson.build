@@ -51,37 +51,29 @@ if get_option('playground_trace') and not playground
   error('playground_trace=true needs playground=true')
 endif
 
-# Cap'n C runtime: system pkg-config, else public wrap (HaoZeke/c-capnproto).
-# The playground compiles the runtime for wasm32 from the wrap's sources, and
-# the generated schema code has to match them, so it takes both from the wrap.
+# The generated List(Text) field has to match the runtime. Use the pinned
+# pair for wasm32 and whenever either system component is missing.
 capn_from_wrap = playground
-capnpc_from_wrap = playground
 if not playground
   capn_c_dep = dependency('c-capnproto', required: false)
-  capnpc_c = find_program('capnpc-c', required: false)
-  capn_from_wrap = not capn_c_dep.found()
-  capnpc_from_wrap = not capnpc_c.found()
+  capn_from_wrap = not capn_c_dep.found() or capn_c_dep.type_name() == 'internal'
+  if not capn_from_wrap
+    capnpc_c = find_program('capnpc-c', required: false)
+    capn_from_wrap = not capnpc_c.found()
+  endif
 endif
-if capn_from_wrap or capnpc_from_wrap
+if capn_from_wrap
   capn_sp = subproject(
     'c-capnproto',
     default_options: ['enable_tests=false', 'fuzz=false'],
   )
-  if capn_from_wrap
-    capn_c_dep = capn_sp.get_variable('libcapnp_dep')
-  endif
-  if capnpc_from_wrap
-    capnpc_c = capn_sp.get_variable('capnpc_c')
-  endif
+  capn_c_dep = capn_sp.get_variable('libcapnp_dep')
+  capnpc_c = capn_sp.get_variable('capnpc_c')
+  argv_is_list = true
   message('c-capnproto via wrap')
 else
   message('c-capnproto via pkg-config')
-endif
-# The pinned wrap's capnpc-c types List(Text) as capn_ptr_list. The
-# 0.1 pkg-config capnpc-c types it as capn_ptr. The flag follows the
-# generator, which is what writes policy.capnp.h.
-argv_is_list = capnpc_from_wrap
-if not argv_is_list and capn_c_dep.type_name() != 'internal'
+  # The 0.1 system pair represents List(Text) as capn_ptr.
   argv_is_list = cc.compiles(
     '#include <capnp_c.h>\ncapn_ptr_list x;',
     dependencies: capn_c_dep,

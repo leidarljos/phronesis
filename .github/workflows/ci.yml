@@ -30,6 +30,15 @@ jobs:
         run: meson compile -C build
       - name: Test
         run: meson test -C build --print-errorlogs
+      - name: Check schema generation with an unrelated plugin on PATH
+        run: |
+          set -euo pipefail
+          tools=$(mktemp -d)
+          printf '#!/bin/sh\nexit 23\n' > "$tools/capnpc-c"
+          chmod +x "$tools/capnpc-c"
+          export PATH="$tools:$PATH"
+          meson setup build-plugin --wrap-mode=nodownload
+          meson compile -C build-plugin policy_capnp
       - name: Stage library artifacts
         run: |
           set -euo pipefail
