@@ -20,8 +20,11 @@ Needs: `meson` ≥ 1.3, `ninja`, `pkg-config`, `capnp` (compiler). The unit
 tests also need `cmocka`; without it they are skipped (`-Dtests=disabled`
 skips them on purpose). Libraries install to `$prefix/lib` unless you pass
 `--libdir`.
-If `c-capnproto` / `capnpc-c` are not installed, Meson fetches
-https://github.com/HaoZeke/c-capnproto. `capnp-janet` is the same via wrap.
+Meson uses the system `c-capnproto` runtime and `capnpc-c` generator
+when both are available. If either is missing, it takes both from the
+[pinned wrap](https://github.com/HaoZeke/c-capnproto) so the generated
+types match the runtime. The playground always uses the pinned pair.
+Meson also uses a wrap for `capnp-janet` when needed.
 
 ```bash
 meson setup build
