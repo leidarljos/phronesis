@@ -276,7 +276,7 @@ export function MethodForm({
 
       {isStub && (
         <p class="hint warn">
-          {form.method} is a form stub only — no Cap&apos;n encode / WASM export in this
+          {form.method} is a form stub only; no Cap&apos;n encode or WASM export in this
           playground yet.
         </p>
       )}

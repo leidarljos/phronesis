@@ -221,7 +221,7 @@ export function PackEditor({ disabled, onReloaded, onStatus, onActions }: Props)
           class="btn"
           disabled={editorDisabled}
           onClick={() => setExpanded(true)}
-          title="Expand (⌘. / Ctrl+.) — Esc to close"
+          title="Expand (⌘. / Ctrl+.), Esc to close"
         >
           Expand
         </button>

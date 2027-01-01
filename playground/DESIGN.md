@@ -16,20 +16,20 @@ provenance:
 
 ## 1. Visual Theme & Atmosphere
 
-**Mood:** security-tool precision, not marketing. Feels like a dark IDE pane that
-happens to explain policy law — continuous near-black surface, hairline panels,
-dense but scannable forensic steps.
+The tone targets security-tool precision rather than marketing. It reads like a dark IDE pane that
+explains policy law, with a continuous near-black surface, hairline panels,
+and dense, scannable forensic steps.
 
-**Density:** high in `/play` (three panes, suite strip, trace list). Medium on
-landing / encyclopedia (Mintlify-style reading band).
+Density stays high in `/play` (three panes, suite strip, trace list) and medium on
+landing and encyclopedia pages (Mintlify-style reading band).
 
-**Philosophy:**
+Philosophy:
 
 - One continuous dark mode (Raycast tonal continuity).
-- Chromatic accent is **scarce** (Linear lavender) — reserved for focus rings,
-  primary CTA, active nav.
-- Semantic color only for **decision outcomes** (Resend/Raycast): red deny,
-  green allow, amber prompt — never for decoration.
+- Chromatic accent stays **scarce** (Linear lavender), reserved for focus rings,
+  primary CTA, and active nav.
+- Semantic color applies only to **decision outcomes** (Resend/Raycast): red deny,
+  green allow, amber prompt, never decoration.
 - Argv, paths, Cap'n codes, and TRACE names live in **mono** (Warp terminal).
 - Fail-closed chrome: empty states quiet; errors loud but contained.
 
@@ -55,7 +55,7 @@ colors:
   ink-muted: "#8b919c"
   ink-faint: "#5c6370"
 
-  # Brand / interactive (Linear lavender — single chromatic accent)
+  # Brand / interactive (Linear lavender, single chromatic accent)
   accent: "#5e6ad2"
   accent-hover: "#828fff"
   accent-soft: "rgba(94,106,210,0.15)"
@@ -84,7 +84,7 @@ colors:
 
 ### Do not
 
-- Use brand-green (Mintlify/VoltAgent emerald) as the primary CTA — that fights
+- Use brand-green (Mintlify/VoltAgent emerald) as the primary CTA; that fights
   ALLOW green. Lavender = interactive; green = allow only.
 - Rainbow gradient heroes on private Pages (keep tool chrome).
 
@@ -145,7 +145,7 @@ active segment surface-3 + ink, inactive ink-muted. Keyboard-focusable.
 
 ### Trace steps (Sentry density)
 
-- Nested surface-4 cards, mono head line: `seq · layer · phase · name`.
+- Nested surface-4 cards, mono head line: `seq / layer / phase / name`.
 - Phase tint: enter=ink-muted, match=deny, decide=accent, skip=ink-faint.
 - shortCircuit tag: prompt micro uppercase.
 
@@ -180,9 +180,9 @@ grid:
   max-content-play: none (full width tool)
 ```
 
-**Whitespace:** landing breathes; `/play` is intentionally tight (forensic tool).
+Landing whitespace breathes; `/play` stays intentionally tight (forensic tool).
 
-**Breakpoints:** stack three-pane under 960px (single column, order: request → decision → trace).
+Under 960px, the three-pane grid stacks into a single column ordered from request, to decision, to trace.
 
 ## 6. Depth & Elevation
 
@@ -209,7 +209,7 @@ No large box-shadows. Optional 1px inset highlight on top edge of panes:
 **Don't**
 
 - Rainbow gradients, glassmorphism, or marketing hero photography.
-- Serif display type in the tool chrome (Resend Domaine is marketing-only — not here).
+- Serif display type in the tool chrome (Resend Domaine is marketing-only, not used here).
 - Green primary buttons (collides with ALLOW).
 - Light mode as default (optional later; v1 dark-only continuous).
 
@@ -226,12 +226,12 @@ No large box-shadows. Optional 1px inset highlight on top edge of panes:
 When editing playground UI:
 
 1. Read this file first; map colors to CSS variables in `src/styles/global.css`.
-2. New components use existing tokens only — do not invent hex.
+2. New components use existing tokens only; do not invent hex.
 3. Decision UI must use semantic tokens (`--deny` / `--allow` / `--prompt`).
 4. Interactive chrome uses `--accent` only.
 5. Preserve three-pane information architecture from the product spec.
 
-### Quick token → CSS
+### Quick token to CSS mapping
 
 | Token | CSS var |
 |-------|---------|

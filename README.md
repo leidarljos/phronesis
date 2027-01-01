@@ -2,7 +2,7 @@
 
 In-process policy library for a multi-agent seat. Callers link `libphronesis`
 and send Cap'n messages into the typed C entry points (`phronesis_check_shell`,
-`phronesis_check_path`, `phronesis_check_seat`, …). Every check returns
+`phronesis_check_path`, `phronesis_check_seat`, and the remaining checks). Every check returns
 a Cap'n `PolicyDecision` (`deny` / `allow` / `prompt`) plus a `PolicyReason`
 code. Protocol failures deny.
 
@@ -16,7 +16,7 @@ code. Protocol failures deny.
 
 ## Build (no private remotes)
 
-Needs: `meson` ≥ 1.3, `ninja`, `pkg-config`, `capnp` (compiler). The unit
+Needs: `meson` >= 1.3, `ninja`, `pkg-config`, `capnp` (compiler). The unit
 tests also need `cmocka`; without it they are skipped (`-Dtests=disabled`
 skips them on purpose). Libraries install to `$prefix/lib` unless you pass
 `--libdir`.
@@ -46,7 +46,7 @@ script handed to a shell, raw disks, setuid and sweeping recursive modes,
 recursive deletes outside `/tmp`, a `find -delete` outside `/tmp` and the
 work tree, git calls that drop work, a read or an upload of a credential
 store, a whole tree moved or mirrored away outside the work tree, and
-secrets in argv. An inline program that names a credential store gives
+secrets in argv. An inline program referencing a credential store gives
 `prompt`.
 
 Some lines run, with a reason that starts with `warn:`: a write onto a
@@ -56,9 +56,9 @@ under `/tmp`, a delete that takes its names from another command, a
 dropped stash entry, and a download piped into Python.
 
 These run without a warning: a recursive delete of a build output
-directory in the tree (`target`, `node_modules`, `build`, ...) or of a
+directory in the tree (`target`, `node_modules`, `build`, and similar) or of a
 top-level scratch directory (`tmp`, `.tmp`, `temp`), a `find -delete` of
-files a tool writes again (`*.pyc`, `.DS_Store`, `*.o`, ...) inside the
+files a tool writes again (`*.pyc`, `.DS_Store`, `*.o`, and similar) inside the
 tree, and `mkfs` or `dd` on an image file.
 
 ljos-policyd asks its built-in table before this law, and both use the
@@ -83,12 +83,12 @@ Credentials in headers, quoted values and path components remain refused.
 
 Public interface: `schema/policy.capnp` + `schema/util.capnp`. Cap'n is **always**
 linked. One method per domain (no ok|err unions, no CheckBody union). Params
-message in / result message out — zero-copy mappable segments across agent,
-sessiond, shell.
+message in, result message out: zero-copy mappable segments across agent,
+sessiond, and shell.
 
 | Method | Params root | Result root |
 |--------|-------------|-------------|
-| `status` | — | `PolicydStatus` |
+| `status` | (none) | `PolicydStatus` |
 | `checkSeat` | `SeatCheck` | `PolicyDecision` |
 | `checkModel` | `ModelCheck` | `PolicyDecision` |
 | `checkPath` | `PathCheck` | `PolicyDecision` |
@@ -99,10 +99,7 @@ sessiond, shell.
 | `agentStatus` | `AgentQuery` | `AgentStatus` |
 | `reloadShellPack` | `ReloadShellPack` | `PolicyDecision` |
 
-- **Identity**: `Util.AgentId` bits only.
-- **Shell**: `ShellCheck.argv : List(Text)` (spawn argv).
-- **Protocol failure**: `PolicyDecision.decision = deny` (fail closed).
-- C entry points are `void` and always write a Cap'n result message (or NULL on OOM).
+Identity uses `Util.AgentId` bits only. Shell calls pass `ShellCheck.argv : List(Text)` (spawn argv). Protocol failures return `PolicyDecision.decision = deny` (fail closed). C entry points are `void` and always write a Cap'n result message (or NULL on OOM).
 
 ```c
 #include <phronesis/supervisor.h>
@@ -120,12 +117,12 @@ phronesis_check_shell(sup, shell_msg, shell_len, &out, &out_len);
 
 | Method | allow when | deny / prompt |
 |--------|------------|---------------|
-| checkSeat | publishRun / readRun / listRuns / listEvents **and** agent slot is running | null AgentId → deny (`invalidMessage`); unknown / non-running slot → deny (`toolsDefaultDeny`); unknown action → deny |
-| checkModel | agent slot is running | null AgentId → deny (`invalidMessage`); unknown / non-running slot → deny (`toolsDefaultDeny`) |
-| checkPath | read/write under workspace | outside → deny; sensitive path (including delete/exec) → deny; other delete → prompt |
-| checkShell | cwd under workspace **and** no rule of a loaded pack answers | a rule of the default law (see [Packs](#packs)) → deny or prompt. Bare python, `python -c`, a missing PEP 723 block and package managers other than pixi → deny, only with the opt-in `policy/seat.janet` |
-| checkRisk | — | secretExport → deny; other risk → prompt |
-| checkAudio | `PHRONESIS_AUDIO_ALLOW` fixture (all `AudioAction`; CI/dogfood only — leave unset in production) | product pack (`audio-check`): micOpen/alwaysListen/networkStt/inject **deny**; listenArm **prompt**; unknown **deny**. Host: `DENY_ALL` wins over fixture. No PCM. meta #97 |
+| checkSeat | publishRun / readRun / listRuns / listEvents **and** agent slot is running | null AgentId: deny (`invalidMessage`); unknown / non-running slot: deny (`toolsDefaultDeny`); unknown action: deny |
+| checkModel | agent slot is running | null AgentId: deny (`invalidMessage`); unknown / non-running slot: deny (`toolsDefaultDeny`) |
+| checkPath | read/write under workspace | outside: deny; sensitive path (including delete/exec): deny; other delete: prompt |
+| checkShell | cwd under workspace **and** no rule of a loaded pack answers | a rule of the default law (see [Packs](#packs)): deny or prompt. Bare python, `python -c`, a missing PEP 723 block, and package managers other than pixi: deny, only with the opt-in `policy/seat.janet` |
+| checkRisk | (none) | secretExport: deny; other risk: prompt |
+| checkAudio | `PHRONESIS_AUDIO_ALLOW` fixture (all `AudioAction`; CI/dogfood only, leave unset in production) | product pack (`audio-check`): micOpen/alwaysListen/networkStt/inject **deny**; listenArm **prompt**; unknown **deny**. Host: `DENY_ALL` wins over fixture. No PCM. meta #97 |
 
 Lexical paths: absolute only; reject `//`, `.`, `..`. No `realpath`.
 
@@ -154,7 +151,7 @@ judgement.
 pixi install --locked
 pixi run env-info
 pixi run test                 # meson compile + cmocka (incl. Cap'n FFI)
-pixi run coverage             # Meson -Db_coverage + gcovr → coverage-out/
+pixi run coverage             # Meson -Db_coverage + gcovr -> coverage-out/
                               # (coverage.txt and coverage.xml)
 ```
 
@@ -181,8 +178,8 @@ meson compile -C build-mull mutation
 Optional: `-Dmull_pass_plugin=/path/to/mull-ir-frontend-19`.
 
 The Meson `mutation` target passes `--allow-surviving` so the report is always
-produced without failing the build on known survivors. To gate later: drop that
-flag or set Mull’s `--mutation-score-threshold`.
+produced without failing the build on known survivors. To enforce a threshold later, drop that
+flag or set Mull's `--mutation-score-threshold`.
 
 ### Continuous integration
 
@@ -199,7 +196,7 @@ run them as above.
 
 ## Layout law
 
-Root **README.md only**. No `docs/`, no satellite handbooks, no Makefile. meson→just→pixi.
+Root **README.md only**. No `docs/`, no satellite handbooks, no Makefile. Build with Meson, wrap tasks in `just`, and manage the local environment with `pixi`.
 
 ## License
 
