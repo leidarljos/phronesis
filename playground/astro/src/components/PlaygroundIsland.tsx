@@ -352,7 +352,7 @@ export default function PlaygroundIsland({ initialFixtureId, baseUrl }: Props) {
         const pack = packActionsRef.current;
         if (!pack) {
           setMode("author");
-          setStatus("Author mode — press ⌘S / Ctrl+S again to write MEMFS");
+          setStatus("Author mode: press ⌘S / Ctrl+S again to write MEMFS");
           return;
         }
         if (e.shiftKey) void pack.writeReload();
@@ -456,7 +456,7 @@ export default function PlaygroundIsland({ initialFixtureId, baseUrl }: Props) {
               onActions={onPackActions}
               onReloaded={(rc) => {
                 if (rc === 0) {
-                  setStatus("Pack reloaded — re-evaluating shell suite…");
+                  setStatus("Pack reloaded; re-evaluating shell suite...");
                   void onRunSuite();
                 }
               }}

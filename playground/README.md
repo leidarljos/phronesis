@@ -3,7 +3,7 @@
 Browser/Node playground for Cap'n policy checks against the product TCB sources.
 The default Meson build leaves it out; `-Dplayground=true` builds and tests it.
 
-**UI system:** [`DESIGN.md`](DESIGN.md) — dark forensic-tool chrome synthesized from
+**UI system:** [`DESIGN.md`](DESIGN.md), dark forensic-tool chrome synthesized from
 [awesome-design-md](https://github.com/VoltAgent/awesome-design-md) patterns
 (Linear canvas + accent, Raycast semantic status, Warp mono, Mintlify encyclopedia density).
 CSS tokens live in `astro/src/styles/global.css`.
@@ -34,14 +34,14 @@ Needs `emcc` and **Node 20+** besides what the library needs, see [Build](#build
 ```bash
 # from this repo root
 bash playground/wasm/build.sh
-# → playground/dist-wasm/phronesis-playground.{js,wasm,data}
+# writes playground/dist-wasm/phronesis-playground.{js,wasm,data}
 
 # 1) Node checks (no browser)
 node playground/scripts/wasm-smoke.mjs
 # expect: OK checkShell allow code=20
 
 node playground/scripts/wasm-smoke.mjs --expect-trace
-# expect: OK checkShell deny code=24 … spans+shortCircuit
+# expect: OK checkShell deny code=24 ... spans+shortCircuit
 
 node playground/scripts/parity-node.mjs
 # expect: parity OK 15 fixtures
@@ -51,10 +51,10 @@ cd playground/astro
 npm ci
 PUBLIC_BASE=/ npm run dev -- --host 127.0.0.1 --port 4321
 # open http://127.0.0.1:4321/play
-#   → Load evaluator (or ⌘L / Ctrl+L)
-#   → leave default curl|sh argv (or pick fixture curl_sh_deny)
-#   → Evaluate (⌘↵) → DENY / PolicyReason 24 / token highlights / TRACE steps
-#   → press ? for the full shortcuts list (chips under the toolbar always show the main chords)
+#   1. Click Load evaluator (or Cmd+L / Ctrl+L)
+#   2. Leave default curl|sh argv (or pick fixture curl_sh_deny)
+#   3. Click Evaluate (Cmd+Enter) for DENY / PolicyReason 24 / token highlights / TRACE steps
+#   4. Press ? for the full shortcuts list (chips under the toolbar always show the main chords)
 ```
 
 Or from repo root: `pixi run playground-dev` (runs `npm ci` + `astro dev` under
@@ -78,7 +78,7 @@ cd playground/astro && npm ci && npm run check
 | `npm run typecheck` | `tsc --noEmit` (strict) |
 | `npm run check` | lint + typecheck |
 
-CI job `playground` runs `npm run check`. Astro `.astro` pages are out of Biome’s
+CI job `playground` runs `npm run check`. Astro `.astro` pages are out of Biome's
 TypeScript scope (frontmatter false positives); `tsc` covers the island components.
 
 ### Static site (Pages-shaped, optional)
@@ -154,7 +154,7 @@ Smoke flow (default):
 `--expect-trace` uses `shell_check_curl_sh.bin` (`curl URL | sh`), expects deny
 code 24, and asserts the TRACE events of the refusal: the rule with the argv words it
 turned on, and the pack whose answer ended the check. It then loads a pack that
-records more events than the ring holds. `--expect-no-trace` asserts that the module
+records more events than the ring buffer stores. `--expect-no-trace` asserts that the module
 has no ring.
 
 ### Fixture catalog + parity
@@ -180,7 +180,7 @@ Parity fails the process if any fixture's `decision`+`code` drifts. The Meson te
 | `/policy/shell.janet`, `/policy/seat.janet`, `/policy/lib/*.janet` | The packs as they are installed |
 | `/policy/packs.d/extra-canary.janet` | Extra pack, from `wasm/seed/` |
 | `/ws/ok.py`, `/ws/bare.py` | Script with and without PEP 723 for path probes |
-| `/pd-state/…` | Supervisor state (not `/tmp`), created on open |
+| `/pd-state/...` | Supervisor state (not `/tmp`), created on open |
 | `/pd-runtime/agents/<id>.slot` | Agent with workspace `/ws`, from `wasm/seed/` |
 | `PHRONESIS_JANET_PACK` | Default `/policy/shell.janet:/policy/seat.janet:/policy/packs.d` |
 | `PHRONESIS_PACK_ROOT` | `/policy` |
@@ -192,12 +192,12 @@ Parity fails the process if any fixture's `decision`+`code` drifts. The Meson te
 |--------|------|
 | `pd_supervisor_open` | Open TCB; returns opaque handle |
 | `pd_supervisor_close` | Close |
-| `pd_check_shell` | Cap'n in → malloc'd Cap'n `PolicyDecision` (clears TRACE ring) |
-| `pd_check_path` | Cap'n `PathCheck` → `PolicyDecision` |
-| `pd_check_seat` | Cap'n `SeatCheck` → `PolicyDecision` |
-| `pd_check_risk` | Cap'n `RiskCheck` → `PolicyDecision` |
-| `pd_reload_shell_pack` | Cap'n `ReloadShellPack` → `PolicyDecision` |
-| `pd_reload_pack_path` | Absolute path string → 0 / -1 / -2 (no Cap'n) |
+| `pd_check_shell` | Cap'n in, returns malloc'd Cap'n `PolicyDecision` (clears TRACE ring) |
+| `pd_check_path` | Cap'n `PathCheck` to `PolicyDecision` |
+| `pd_check_seat` | Cap'n `SeatCheck` to `PolicyDecision` |
+| `pd_check_risk` | Cap'n `RiskCheck` to `PolicyDecision` |
+| `pd_reload_shell_pack` | Cap'n `ReloadShellPack` to `PolicyDecision` |
+| `pd_reload_pack_path` | Absolute path string, returns 0 / -1 / -2 (no Cap'n) |
 | `pd_read_decision` | Decode decision + code for JS |
 | `pd_clear_trace` | Clear TRACE ring (no-op without `PHRONESIS_TRACE`) |
 | `pd_take_trace_json` | Malloc JSON array of TraceEvents; clears ring; free with `pd_free` |
@@ -245,8 +245,8 @@ members** (API: `pages_access_level=private`).
 | Public custom domain | **Do not** attach one for the playground |
 | Live URL | GitLab `CI_PAGES_URL` + `/play/` |
 
-**UI:** Settings → General → Visibility → Pages → *Only project members*.  
-**Deploy UI:** Deploy → Pages (shows the site URL after the first deployment).
+In the GitLab UI, open Settings, then General, then Visibility, then Pages, and choose *Only project members*.
+Under Deploy, open Pages to view the site URL after the first deployment.
 
 **Checklist / API assert:**
 
@@ -271,7 +271,7 @@ ls playground/dist-wasm/phronesis-playground.{js,wasm,data}
 
 cd playground/astro
 npm ci
-npm run build    # → playground/astro/dist/
+npm run build    # writes playground/astro/dist/
 
 # or from repo root:
 pixi run playground-build
@@ -282,13 +282,13 @@ Dev server:
 
 ```bash
 cd playground/astro && npm run dev
-# open /play → Load evaluator → fixture curl_sh_deny → DENY / 24 / trace
+# open /play, click Load evaluator, pick fixture curl_sh_deny, check DENY / 24 / trace
 ```
 
 ### Share URL
 
 Hash payload `#v1.<base64url(JSON)>` carries mode + method + request fields.
-**Share URL** warns when argv looks secret (glpat-/ghp_/basic-auth/…).
+**Share URL** warns when argv looks secret (such as `glpat-`, `ghp_`, or basic-auth tokens).
 
 ### Author mode
 

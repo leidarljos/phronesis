@@ -42,7 +42,7 @@ entry is `phronesis_*`. Types and status macros follow.
 | `ljos_policyd_reload_shell_pack` | `phronesis_reload_shell_pack` |
 | `ljos_policy_check` / `ljos_policy_shell_pack_reload` | `phronesis_policy_check` / `phronesis_shell_pack_reload` |
 | `LJOS_OK`, `LJOS_ERR_*`, `LJOS_DECISION_*`, `LJOS_REASON_*` | `PHRONESIS_OK`, `PHRONESIS_ERR_*`, `PHRONESIS_DECISION_*`, `PHRONESIS_REASON_*` |
-| `LJOS_ID_MAX` / `LJOS_PATH_MAX` / … | `PHRONESIS_ID_MAX` / `PHRONESIS_PATH_MAX` / … |
+| `LJOS_ID_MAX` / `LJOS_PATH_MAX` and the remaining limits | `PHRONESIS_ID_MAX` / `PHRONESIS_PATH_MAX` and the remaining limits |
 
 Rust FFI structs that mirrored `LjosSupervisor` / `LJOS_OK` must use the
 new names and sizes from `include/phronesis/supervisor.h`.
@@ -90,22 +90,13 @@ this library; seat `session.capnp` stays in the session package.
 
 ## Consumers to retarget (follow-up, not this tree)
 
-1. **Agent FFI** — `host-agent/src/policyd.rs`: `#[link(name = "ljos_policyd")]`,
-   `ljos_supervisor_*` / `ljos_policyd_*`, `SEATENV_POLICYD_STATE_DIR` /
-   `SEATENV_POLICYD_RUNTIME_DIR` / `SEATENV_POLICYD_DENY_ALL` /
-   `SEATENV_POLICYD_JANET_PACK`. Also `tool_policy.rs`, `pack_mailbox.rs`.
-2. **Session launch** — `host-session/crates/host-sessiond/src/policyd_ffi.rs`
-   and `link_static_c.rs` / `build.rs`: static `libljos_policyd.a`,
-   `LJOS_POLICYD_DIR`. `jail.rs` and `launch.rs` export
-   `SEATENV_POLICYD_*` / `SEATENV_STATE_DIR` into the seat.
-3. **Shell link** — `host-shell/product/src/policyd.rs` same FFI as agent;
-   `LJOS_POLICYD_DIR` / `pkg-config` in `build.rs`.
-4. **Schema pin** — `host-schema` currently claims policy/util for the
-   seat stack. After drop, host-schema keeps `session.capnp`; policy/util
-   come from the phronesis release the binaries link.
-5. **Meta package list** — `host/packages/MANIFEST.yml` entry `ljos-policyd`
-   (`example-group/host-packages/ljos-policyd`). Replace with a phronesis
-   checkout or drop the package and consume the GitHub artifact.
+| Consumer | Files and changes |
+|---|---|
+| Agent FFI | `host-agent/src/policyd.rs`: `#[link(name = "ljos_policyd")]`, `ljos_supervisor_*` / `ljos_policyd_*`, `SEATENV_POLICYD_STATE_DIR` / `SEATENV_POLICYD_RUNTIME_DIR` / `SEATENV_POLICYD_DENY_ALL` / `SEATENV_POLICYD_JANET_PACK`. Also `tool_policy.rs`, `pack_mailbox.rs`. |
+| Session launch | `host-session/crates/host-sessiond/src/policyd_ffi.rs` and `link_static_c.rs` / `build.rs`: static `libljos_policyd.a`, `LJOS_POLICYD_DIR`. `jail.rs` and `launch.rs` export `SEATENV_POLICYD_*` / `SEATENV_STATE_DIR` into the seat. |
+| Shell link | `host-shell/product/src/policyd.rs` uses the same FFI as agent; `LJOS_POLICYD_DIR` / `pkg-config` in `build.rs`. |
+| Schema pin | `host-schema` claims policy/util for the seat stack. After drop, `host-schema` keeps `session.capnp`; policy/util come from the phronesis release the binaries link. |
+| Meta package list | `host/packages/MANIFEST.yml` entry `ljos-policyd` (`example-group/host-packages/ljos-policyd`). Replace with a phronesis checkout or drop the package and consume the GitHub artifact. |
 
 ## Suggested order
 
